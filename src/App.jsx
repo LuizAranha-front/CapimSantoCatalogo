@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
 import './App.css'
 import ProductDetail from './pages/ProductDetail'
+import CartPage from './pages/CartPage'
+import { CartProvider, useCart } from './context/CartContext'
 import { PRODUCTS, CATEGORIES } from './data/products'
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
@@ -17,6 +19,7 @@ function normalizeText(value = '') {
 }
 
 function CatalogPage() {
+  const { cartTotalQuantity } = useCart()
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('Todos')
 
@@ -44,12 +47,12 @@ function CatalogPage() {
           <h2>Produtos Naturais</h2>
         </div>
 
-        <div className="cart-area" aria-label="Carrinho visual">
+        <Link to="/carrinho" className="cart-area" aria-label="Carrinho visual">
           <span className="cart-icon" aria-hidden="true">
             🛒
           </span>
-          <span className="cart-count">0</span>
-        </div>
+          <span className="cart-count">{cartTotalQuantity}</span>
+        </Link>
       </header>
 
       <section className="catalog-content">
@@ -163,10 +166,13 @@ function CatalogPage() {
 
 function App() {
   return (
-    <Routes>
-      <Route path="/" element={<CatalogPage />} />
-      <Route path="/produto/:slug" element={<ProductDetail />} />
-    </Routes>
+    <CartProvider>
+      <Routes>
+        <Route path="/" element={<CatalogPage />} />
+        <Route path="/produto/:slug" element={<ProductDetail />} />
+        <Route path="/carrinho" element={<CartPage />} />
+      </Routes>
+    </CartProvider>
   )
 }
 

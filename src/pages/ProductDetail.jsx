@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { useCart } from '../context/CartContext'
 import { BULK_SALE_CONFIG, getProductBySlug } from '../data/products'
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
@@ -10,11 +11,34 @@ const currencyFormatter = new Intl.NumberFormat('pt-BR', {
 function ProductDetail() {
   const { slug } = useParams()
   const product = getProductBySlug(slug)
+  const { addItem } = useCart()
 
   const [selectedWeight, setSelectedWeight] = useState(BULK_SALE_CONFIG.minWeightGrams)
   const [showCustomWeight, setShowCustomWeight] = useState(false)
   const [customWeightValue, setCustomWeightValue] = useState('')
   const [customWeightError, setCustomWeightError] = useState('')
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [modalProductName, setModalProductName] = useState('')
+  const [modalWeight, setModalWeight] = useState(null)
+  const [modalUnitPrice, setModalUnitPrice] = useState(null)
+
+  useEffect(() => {
+    if (!isModalOpen) {
+      return undefined
+    }
+
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') {
+        setIsModalOpen(false)
+      }
+    }
+
+    window.addEventListener('keydown', handleEscape)
+
+    return () => {
+      window.removeEventListener('keydown', handleEscape)
+    }
+  }, [isModalOpen])
 
   if (!product) {
     return (
@@ -46,10 +70,54 @@ function ProductDetail() {
       ? product.pricePerKg * (selectedWeightValue / 1000)
       : null
 
+  const closeModal = () => {
+    setIsModalOpen(false)
+  }
+
   const handleQuickWeight = (weight) => {
     setShowCustomWeight(false)
     setCustomWeightError('')
     setSelectedWeight(weight)
+  }
+
+  const handleAddToCart = () => {
+    if (!isBulkProduct) {
+      return
+    }
+
+    const weightToAdd = showCustomWeight
+      ? Number(customWeightValue)
+      : selectedWeight
+
+    if (!Number.isInteger(weightToAdd)) {
+      setCustomWeightError('Informe um peso válido.')
+      return
+    }
+
+    if (weightToAdd < BULK_SALE_CONFIG.minWeightGrams) {
+      setCustomWeightError(
+        `O peso mínimo é de ${BULK_SALE_CONFIG.minWeightGrams} g.`,
+      )
+      return
+    }
+
+    if (weightToAdd % BULK_SALE_CONFIG.stepGrams !== 0) {
+      setCustomWeightError(
+        `O peso deve ser múltiplo de ${BULK_SALE_CONFIG.stepGrams} g.`,
+      )
+      return
+    }
+
+    const added = addItem(product.id, weightToAdd)
+
+    if (added) {
+      const calculatedPriceForWeight = product.pricePerKg * (weightToAdd / 1000)
+
+      setModalProductName(product.name)
+      setModalWeight(weightToAdd)
+      setModalUnitPrice(calculatedPriceForWeight)
+      setIsModalOpen(true)
+    }
   }
 
   const handleCustomWeight = (event) => {
@@ -214,13 +282,92 @@ function ProductDetail() {
                   <span className="price-label">Preço estimado</span>
                   {validCustomWeight || showCustomWeight === false ? (
                     <span className="price-total">
-                      {currencyFormatter.format(calculatedPrice ?? product.pricePerKg * (selectedWeight / 1000))}
+                      {currencyFormatter.format(
+                        calculatedPrice ??
+                          product.pricePerKg * (selectedWeight / 1000),
+                      )}
                     </span>
                   ) : (
                     <span className="price-total unavailable">--</span>
                   )}
                 </div>
+
+                <div className="add-cart-row">
+                  <button
+                    type="button"
+                    className="add-cart-button"
+                    onClick={handleAddToCart}
+                    disabled={showCustomWeight && Boolean(customWeightError)}
+                  >
+                    Adicionar ao carrinho
+                  </button>
+                </div>
               </section>
+            )}
+
+            {!isBulkProduct && (
+              <div className="add-cart-row">
+                <button type="button" className="add-cart-button" onClick={handleAddToCart}>
+                  Adicionar ao carrinho
+                </button>
+              </div>
+            )}
+
+            {isModalOpen && (
+              <div className="modal-overlay" onClick={closeModal}>
+                <section
+                  className="cart-modal"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="cart-modal-title"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    className="modal-close-button"
+                    aria-label="Fechar modal"
+                    onClick={closeModal}
+                  >
+                    ×
+                  </button>
+
+                  <div className="modal-icon" aria-hidden="true">
+                    ✓
+                  </div>
+
+                  <h2 id="cart-modal-title">Produto adicionado ao carrinho!</h2>
+
+                  <div className="modal-product-details">
+                    <div className="modal-detail-row">
+                      <span className="modal-label">Produto</span>
+                      <span className="modal-value">{modalProductName}</span>
+                    </div>
+                    <div className="modal-detail-row">
+                      <span className="modal-label">Peso selecionado</span>
+                      <span className="modal-value">{modalWeight} g</span>
+                    </div>
+                    <div className="modal-detail-row">
+                      <span className="modal-label">Preço correspondente</span>
+                      <span className="modal-value">
+                        {currencyFormatter.format(modalUnitPrice)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="modal-actions">
+                    <button
+                      type="button"
+                      className="modal-continue-button"
+                      onClick={closeModal}
+                    >
+                      Continuar comprando
+                    </button>
+                    <Link className="modal-cart-link" to="/carrinho">
+                      Ver carrinho
+                    </Link>
+                  </div>
+                </section>
+              </div>
             )}
           </article>
         </section>
