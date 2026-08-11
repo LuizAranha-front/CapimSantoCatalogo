@@ -1,5 +1,6 @@
-import { createContext, useContext, useReducer } from 'react'
+import { createContext, useContext, useEffect, useReducer } from 'react'
 import { BULK_SALE_CONFIG, PRODUCTS } from '../data/products'
+import { readStoredCartItems, saveCartItems } from '../storage/cartStorage'
 
 const CartContext = createContext(null)
 
@@ -84,7 +85,11 @@ function cartReducer(state, action) {
 }
 
 export function CartProvider({ children }) {
-  const [cartItems, dispatch] = useReducer(cartReducer, [])
+  const [cartItems, dispatch] = useReducer(cartReducer, undefined, readStoredCartItems)
+
+  useEffect(() => {
+    saveCartItems(cartItems)
+  }, [cartItems])
 
   const addItem = (productId, weightGrams) => {
     const hasValidWeight =
