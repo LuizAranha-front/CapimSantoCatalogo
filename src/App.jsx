@@ -5,7 +5,7 @@ import ProductDetail from './pages/ProductDetail'
 import CartPage from './pages/CartPage'
 import { useCart } from './context/CartContext'
 import { CartProvider } from './context/CartProvider'
-import { PRODUCTS, CATEGORIES } from './data/products'
+import { CATEGORY_DEFS, PRODUCTS, getCategoryNameById } from './data/products'
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -22,14 +22,14 @@ function normalizeText(value = '') {
 function CatalogPage() {
   const { cartTotalQuantity } = useCart()
   const [searchTerm, setSearchTerm] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState('Todos')
+  const [selectedCategoryId, setSelectedCategoryId] = useState('all')
 
   const normalizedSearchTerm = normalizeText(searchTerm)
 
   const filteredProducts = useMemo(() => {
     return PRODUCTS.filter((product) => {
       const matchesCategory =
-        selectedCategory === 'Todos' || product.category === selectedCategory
+        selectedCategoryId === 'all' || product.categoryId === selectedCategoryId
 
       const productNameMatches = normalizeText(product.name).includes(
         normalizedSearchTerm,
@@ -37,7 +37,7 @@ function CatalogPage() {
 
       return matchesCategory && productNameMatches
     })
-  }, [selectedCategory, normalizedSearchTerm])
+  }, [selectedCategoryId, normalizedSearchTerm])
 
   return (
     <main className="catalog-page">
@@ -80,20 +80,20 @@ function CatalogPage() {
           <div className="category-list" aria-label="Categorias de produtos">
             <button
               type="button"
-              className={`category-button ${selectedCategory === 'Todos' ? 'active' : ''}`}
-              onClick={() => setSelectedCategory('Todos')}
+              className={`category-button ${selectedCategoryId === 'all' ? 'active' : ''}`}
+              onClick={() => setSelectedCategoryId('all')}
             >
               Todos
             </button>
 
-            {CATEGORIES.map((category) => (
+            {CATEGORY_DEFS.map((category) => (
               <button
-                key={category}
+                key={category.id}
                 type="button"
-                className={`category-button ${selectedCategory === category ? 'active' : ''}`}
-                onClick={() => setSelectedCategory(category)}
+                className={`category-button ${selectedCategoryId === category.id ? 'active' : ''}`}
+                onClick={() => setSelectedCategoryId(category.id)}
               >
-                {category}
+                {category.name}
               </button>
             ))}
           </div>
@@ -113,7 +113,7 @@ function CatalogPage() {
                   <div className="product-image-wrap">
                     <img
                       className="product-image"
-                      src={product.image}
+                      src={product.imagePrimary}
                       alt=""
                       onError={(event) => {
                         event.currentTarget.style.display = 'none'
@@ -128,7 +128,9 @@ function CatalogPage() {
                   <div className="product-details">
                     <div className="product-title-row">
                       <h3>{product.name}</h3>
-                      <span className="category-badge">{product.category}</span>
+                      <span className="category-badge">
+                        {getCategoryNameById(product.categoryId)}
+                      </span>
                     </div>
 
                     <div className="sale-row">

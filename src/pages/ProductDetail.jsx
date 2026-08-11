@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
-import { BULK_SALE_CONFIG, getProductBySlug } from '../data/products'
+import {
+  BULK_SALE_CONFIG,
+  getCategoryNameById,
+  getProductBySlug,
+} from '../data/products'
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -55,6 +59,7 @@ function ProductDetail() {
   }
 
   const isBulkProduct = product.saleType === 'bulk'
+  const categoryName = getCategoryNameById(product.categoryId)
 
   const selectedWeightValue = showCustomWeight
     ? Number(customWeightValue)
@@ -168,7 +173,7 @@ function ProductDetail() {
             <div className="detail-image-frame">
               <img
                 className="detail-image"
-                src={product.image}
+                src={product.imagePrimary}
                 alt={product.name}
                 onError={(event) => {
                   event.currentTarget.style.display = 'none'
@@ -184,7 +189,7 @@ function ProductDetail() {
           <article className="detail-info">
             <div className="detail-title-row">
               <div>
-                <span className="detail-category">{product.category}</span>
+                <span className="detail-category">{categoryName}</span>
                 <h1>{product.name}</h1>
               </div>
               <span className="detail-sale-type">

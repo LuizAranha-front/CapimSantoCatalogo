@@ -26,7 +26,7 @@ export const CATEGORIES = CATEGORY_DEFS.map((category) => category.name)
 
 const categoryById = new Map(CATEGORY_DEFS.map((category) => [category.id, category.name]))
 
-function deriveLegacyCategory(categoryId) {
+export function getCategoryNameById(categoryId) {
   return categoryById.get(categoryId) ?? ''
 }
 
@@ -113,7 +113,7 @@ export const PRODUCTS = productDefinitions.map((product) => {
 
   return {
     ...product,
-    category: deriveLegacyCategory(product.categoryId),
+    category: getCategoryNameById(product.categoryId),
     pricePerKg,
     unitPrice: null,
     image: product.imagePrimary,
