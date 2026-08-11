@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
+import { Link, Route, Routes } from 'react-router-dom'
 import './App.css'
+import ProductDetail from './pages/ProductDetail'
 import { PRODUCTS, CATEGORIES } from './data/products'
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
@@ -14,7 +16,7 @@ function normalizeText(value = '') {
     .toLowerCase()
 }
 
-function App() {
+function CatalogPage() {
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('Todos')
 
@@ -139,9 +141,9 @@ function App() {
                       <span className="price-unit">/ 50 g</span>
                     </p>
 
-                    <button type="button" className="product-button">
+                    <Link to={`/produto/${product.slug}`} className="product-button">
                       Ver produto
-                    </button>
+                    </Link>
                   </div>
                 </article>
               )
@@ -156,6 +158,15 @@ function App() {
         </section>
       </section>
     </main>
+  )
+}
+
+function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<CatalogPage />} />
+      <Route path="/produto/:slug" element={<ProductDetail />} />
+    </Routes>
   )
 }
 

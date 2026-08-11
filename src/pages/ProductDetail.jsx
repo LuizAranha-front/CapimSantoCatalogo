@@ -1,0 +1,232 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { BULK_SALE_CONFIG, getProductBySlug } from '../data/products'
+
+const currencyFormatter = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
+})
+
+function ProductDetail() {
+  const { slug } = useParams()
+  const product = getProductBySlug(slug)
+
+  const [selectedWeight, setSelectedWeight] = useState(BULK_SALE_CONFIG.minWeightGrams)
+  const [showCustomWeight, setShowCustomWeight] = useState(false)
+  const [customWeightValue, setCustomWeightValue] = useState('')
+  const [customWeightError, setCustomWeightError] = useState('')
+
+  if (!product) {
+    return (
+      <main className="product-detail-page">
+        <section className="product-not-found">
+          <h1>Produto não encontrado</h1>
+          <p>O produto solicitado não está disponível no catálogo.</p>
+          <Link className="back-link" to="/">
+            Voltar ao catálogo
+          </Link>
+        </section>
+      </main>
+    )
+  }
+
+  const isBulkProduct = product.saleType === 'bulk'
+
+  const selectedWeightValue = showCustomWeight
+    ? Number(customWeightValue)
+    : selectedWeight
+
+  const validCustomWeight =
+    Number.isInteger(selectedWeightValue) &&
+    selectedWeightValue >= BULK_SALE_CONFIG.minWeightGrams &&
+    selectedWeightValue % BULK_SALE_CONFIG.stepGrams === 0
+
+  const calculatedPrice =
+    isBulkProduct && validCustomWeight
+      ? product.pricePerKg * (selectedWeightValue / 1000)
+      : null
+
+  const handleQuickWeight = (weight) => {
+    setShowCustomWeight(false)
+    setCustomWeightError('')
+    setSelectedWeight(weight)
+  }
+
+  const handleCustomWeight = (event) => {
+    const rawValue = event.target.value
+    setCustomWeightValue(rawValue)
+
+    if (rawValue === '') {
+      setCustomWeightError('Informe um peso válido.')
+      return
+    }
+
+    const numericValue = Number(rawValue)
+
+    if (!Number.isInteger(numericValue)) {
+      setCustomWeightError('O peso deve ser um número inteiro em gramas.')
+      return
+    }
+
+    if (numericValue < BULK_SALE_CONFIG.minWeightGrams) {
+      setCustomWeightError(
+        `O peso mínimo é de ${BULK_SALE_CONFIG.minWeightGrams} g.`,
+      )
+      return
+    }
+
+    if (numericValue % BULK_SALE_CONFIG.stepGrams !== 0) {
+      setCustomWeightError(
+        `O peso deve ser múltiplo de ${BULK_SALE_CONFIG.stepGrams} g.`,
+      )
+      return
+    }
+
+    setCustomWeightError('')
+    setSelectedWeight(numericValue)
+  }
+
+  return (
+    <main className="product-detail-page">
+      <section className="product-detail-layout">
+        <div className="detail-back">
+          <Link className="back-link" to="/">
+            ← Voltar ao catálogo
+          </Link>
+        </div>
+
+        <section className="detail-content">
+          <div className="detail-image-area">
+            <div className="detail-image-frame">
+              <img
+                className="detail-image"
+                src={product.image}
+                alt={product.name}
+                onError={(event) => {
+                  event.currentTarget.style.display = 'none'
+                  event.currentTarget.nextSibling.style.display = 'flex'
+                }}
+              />
+              <div className="detail-image-fallback">
+                <span>{product.name}</span>
+              </div>
+            </div>
+          </div>
+
+          <article className="detail-info">
+            <div className="detail-title-row">
+              <div>
+                <span className="detail-category">{product.category}</span>
+                <h1>{product.name}</h1>
+              </div>
+              <span className="detail-sale-type">
+                {product.saleType === 'bulk' ? 'A granel' : 'Por unidade'}
+              </span>
+            </div>
+
+            <p className="detail-description">{product.description}</p>
+
+            <div className="detail-section">
+              <h2>Uso sugerido</h2>
+              <p>{product.usageSuggestion}</p>
+            </div>
+
+            <div className="detail-section">
+              <h2>Propriedades</h2>
+              <ul className="detail-list">
+                {product.properties.map((property) => (
+                  <li key={property}>{property}</li>
+                ))}
+              </ul>
+            </div>
+
+            {product.cautions && product.cautions.length > 0 && (
+              <div className="detail-section">
+                <h2>Cuidados</h2>
+                <ul className="detail-list">
+                  {product.cautions.map((caution) => (
+                    <li key={caution}>{caution}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="price-per-kg">
+              <span>Preço por kg:</span>
+              <strong>{currencyFormatter.format(product.pricePerKg)}</strong>
+            </div>
+
+            {isBulkProduct && (
+              <section className="bulk-area">
+                <div className="bulk-header">
+                  <h2>Escolha o peso</h2>
+                  <span className="bulk-rule">
+                    Mínimo: {BULK_SALE_CONFIG.minWeightGrams} g
+                  </span>
+                </div>
+
+                <div className="weight-shortcuts">
+                  {BULK_SALE_CONFIG.quickWeightsGrams.map((weight) => (
+                    <button
+                      key={weight}
+                      type="button"
+                      className={`weight-button ${
+                        selectedWeight === weight && !showCustomWeight ? 'selected' : ''
+                      }`}
+                      onClick={() => handleQuickWeight(weight)}
+                    >
+                      {weight} g
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    className={`weight-button ${showCustomWeight ? 'selected' : ''}`}
+                    onClick={() => {
+                      setShowCustomWeight(true)
+                      setCustomWeightError('')
+                    }}
+                  >
+                    Outro peso
+                  </button>
+                </div>
+
+                {showCustomWeight && (
+                  <div className="custom-weight-area">
+                    <label htmlFor="custom-weight">Outro peso em gramas</label>
+                    <input
+                      id="custom-weight"
+                      className="custom-weight-input"
+                      type="number"
+                      min={BULK_SALE_CONFIG.minWeightGrams}
+                      step={BULK_SALE_CONFIG.stepGrams}
+                      value={customWeightValue}
+                      onChange={handleCustomWeight}
+                      placeholder="Ex.: 150"
+                    />
+                    {customWeightError && (
+                      <span className="error-message">{customWeightError}</span>
+                    )}
+                  </div>
+                )}
+
+                <div className="price-summary">
+                  <span className="price-label">Preço estimado</span>
+                  {validCustomWeight || showCustomWeight === false ? (
+                    <span className="price-total">
+                      {currencyFormatter.format(calculatedPrice ?? product.pricePerKg * (selectedWeight / 1000))}
+                    </span>
+                  ) : (
+                    <span className="price-total unavailable">--</span>
+                  )}
+                </div>
+              </section>
+            )}
+          </article>
+        </section>
+      </section>
+    </main>
+  )
+}
+
+export default ProductDetail
