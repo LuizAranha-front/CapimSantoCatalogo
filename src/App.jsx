@@ -3,7 +3,8 @@ import { Link, Route, Routes } from 'react-router-dom'
 import './App.css'
 import ProductDetail from './pages/ProductDetail'
 import CartPage from './pages/CartPage'
-import { CartProvider, useCart } from './context/CartContext'
+import { useCart } from './context/CartContext'
+import { CartProvider } from './context/CartProvider'
 import { PRODUCTS, CATEGORIES } from './data/products'
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
