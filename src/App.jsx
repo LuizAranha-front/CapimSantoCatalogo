@@ -1,12 +1,159 @@
+import { useMemo, useState } from 'react'
 import './App.css'
+import { PRODUCTS, CATEGORIES } from './data/products'
+
+const currencyFormatter = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
+})
+
+function normalizeText(value = '') {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
 
 function App() {
+  const [searchTerm, setSearchTerm] = useState('')
+  const [selectedCategory, setSelectedCategory] = useState('Todos')
+
+  const normalizedSearchTerm = normalizeText(searchTerm)
+
+  const filteredProducts = useMemo(() => {
+    return PRODUCTS.filter((product) => {
+      const matchesCategory =
+        selectedCategory === 'Todos' || product.category === selectedCategory
+
+      const productNameMatches = normalizeText(product.name).includes(
+        normalizedSearchTerm,
+      )
+
+      return matchesCategory && productNameMatches
+    })
+  }, [selectedCategory, normalizedSearchTerm])
+
   return (
-    <main className="app-home">
-      <section className="home-header">
-        <h1>Capim Santo</h1>
-        <h2>Produtos Naturais</h2>
-        <p>Catálogo de Produtos</p>
+    <main className="catalog-page">
+      <header className="catalog-header">
+        <div className="brand-block">
+          <p className="brand-tag">Capim Santo</p>
+          <h1>Capim Santo</h1>
+          <h2>Produtos Naturais</h2>
+        </div>
+
+        <div className="cart-area" aria-label="Carrinho visual">
+          <span className="cart-icon" aria-hidden="true">
+            🛒
+          </span>
+          <span className="cart-count">0</span>
+        </div>
+      </header>
+
+      <section className="catalog-content">
+        <section className="search-section">
+          <label className="search-label" htmlFor="product-search">
+            <span className="visually-hidden">Pesquisa de produtos</span>
+          </label>
+          <div className="search-field-wrap">
+            <span className="search-icon" aria-hidden="true">
+              🔍
+            </span>
+            <input
+              id="product-search"
+              className="search-input"
+              type="search"
+              placeholder="Pesquisar produtos..."
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+            />
+          </div>
+        </section>
+
+        <section className="category-section">
+          <div className="category-list" aria-label="Categorias de produtos">
+            <button
+              type="button"
+              className={`category-button ${selectedCategory === 'Todos' ? 'active' : ''}`}
+              onClick={() => setSelectedCategory('Todos')}
+            >
+              Todos
+            </button>
+
+            {CATEGORIES.map((category) => (
+              <button
+                key={category}
+                type="button"
+                className={`category-button ${selectedCategory === category ? 'active' : ''}`}
+                onClick={() => setSelectedCategory(category)}
+              >
+                {category}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="products-section">
+          <div className="section-title-row">
+            <h2>Nossos Produtos</h2>
+          </div>
+
+          <div className="product-grid">
+            {filteredProducts.map((product) => {
+              const firstPrice = product.pricePerKg / 20
+
+              return (
+                <article className="product-card" key={product.id}>
+                  <div className="product-image-wrap">
+                    <img
+                      className="product-image"
+                      src={product.image}
+                      alt=""
+                      onError={(event) => {
+                        event.currentTarget.style.display = 'none'
+                        event.currentTarget.nextSibling.style.display = 'flex'
+                      }}
+                    />
+                    <div className="image-fallback">
+                      <span>Capim Santo</span>
+                    </div>
+                  </div>
+
+                  <div className="product-details">
+                    <div className="product-title-row">
+                      <h3>{product.name}</h3>
+                      <span className="category-badge">{product.category}</span>
+                    </div>
+
+                    <div className="sale-row">
+                      <span className="sale-type">
+                        {product.saleType === 'bulk' ? 'A granel' : 'Por unidade'}
+                      </span>
+                    </div>
+
+                    <p className="price-line">
+                      <span className="price-prefix">A partir de</span>{' '}
+                      <span className="price-highlight">
+                        {currencyFormatter.format(firstPrice)}
+                      </span>{' '}
+                      <span className="price-unit">/ 50 g</span>
+                    </p>
+
+                    <button type="button" className="product-button">
+                      Ver produto
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+
+          {filteredProducts.length === 0 && (
+            <div className="empty-state">
+              <p>Nenhum produto encontrado.</p>
+            </div>
+          )}
+        </section>
       </section>
     </main>
   )
