@@ -12,6 +12,7 @@ import {
   getCategoryNameById,
 } from './data/products'
 import { calculateBulkPriceCents } from './domain/pricing'
+import { sortProductsByDisplayOrder } from './domain/productCatalog'
 import {
   isProductPubliclyVisible,
   isProductPurchasable,
@@ -33,7 +34,7 @@ function CatalogPage() {
   const normalizedSearchTerm = normalizeText(searchTerm)
 
   const filteredProducts = useMemo(() => {
-    return PRODUCTS.filter((product) => {
+    const matchingProducts = PRODUCTS.filter((product) => {
       if (!isProductPubliclyVisible(product)) {
         return false
       }
@@ -47,6 +48,8 @@ function CatalogPage() {
 
       return matchesCategory && productNameMatches
     })
+
+    return sortProductsByDisplayOrder(matchingProducts)
   }, [selectedCategoryId, normalizedSearchTerm])
 
   return (
