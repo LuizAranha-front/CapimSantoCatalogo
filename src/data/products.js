@@ -7,29 +7,6 @@ export const BULK_SALE_CONFIG = {
   quickWeightsGrams: [50, 100, 250, 500, 1000],
 }
 
-export const CATEGORY_DEFS = [
-  {
-    id: 'ervas-e-infusoes',
-    name: 'Ervas e Infusões',
-  },
-  {
-    id: 'graos-e-sementes',
-    name: 'Grãos e Sementes',
-  },
-  {
-    id: 'especiarias',
-    name: 'Especiarias',
-  },
-]
-
-export const CATEGORIES = CATEGORY_DEFS.map((category) => category.name)
-
-const categoryById = new Map(CATEGORY_DEFS.map((category) => [category.id, category.name]))
-
-export function getCategoryNameById(categoryId) {
-  return categoryById.get(categoryId) ?? ''
-}
-
 const productDefinitions = [
   {
     id: 1,

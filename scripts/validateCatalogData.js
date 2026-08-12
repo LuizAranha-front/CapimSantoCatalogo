@@ -1,4 +1,5 @@
-import { CATEGORY_DEFS, PRODUCTS } from '../src/data/products.js'
+import { CATEGORY_DEFS } from '../src/data/categories.js'
+import { PRODUCTS } from '../src/data/products.js'
 import { validateCatalogData } from '../src/domain/productValidation.js'
 
 const result = validateCatalogData({

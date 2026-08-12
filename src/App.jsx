@@ -5,12 +5,8 @@ import ProductDetail from './pages/ProductDetail'
 import CartPage from './pages/CartPage'
 import { useCart } from './context/CartContext'
 import { CartProvider } from './context/CartProvider'
-import {
-  BULK_SALE_CONFIG,
-  CATEGORY_DEFS,
-  PRODUCTS,
-  getCategoryNameById,
-} from './data/products'
+import { CATEGORY_DEFS, getCategoryNameById } from './data/categories'
+import { BULK_SALE_CONFIG, PRODUCTS } from './data/products'
 import { calculateBulkPriceCents } from './domain/pricing'
 import { sortProductsByDisplayOrder } from './domain/productCatalog'
 import {

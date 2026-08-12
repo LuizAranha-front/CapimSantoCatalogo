@@ -1,11 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
-import {
-  BULK_SALE_CONFIG,
-  getCategoryNameById,
-  getProductBySlug,
-} from '../data/products'
+import { getCategoryNameById } from '../data/categories'
+import { BULK_SALE_CONFIG, getProductBySlug } from '../data/products'
 import { calculateBulkPriceCents } from '../domain/pricing'
 import {
   isProductPubliclyVisible,
