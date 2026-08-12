@@ -1,12 +1,13 @@
 import { useEffect, useReducer } from 'react'
 import { BULK_SALE_CONFIG, PRODUCTS } from '../data/products'
+import { calculateBulkPriceCents } from '../domain/pricing'
 import { readStoredCartItems, saveCartItems } from '../storage/cartStorage'
 import { CartContext } from './CartContext'
 
 function cartReducer(state, action) {
   switch (action.type) {
     case 'ADD_ITEM': {
-      const { productId, weightGrams, unitPrice } = action.payload
+      const { productId, weightGrams, unitPriceCents } = action.payload
       const itemKey = `${productId}:${weightGrams}`
 
       const existingItem = state.find((item) => item.itemKey === itemKey)
@@ -31,7 +32,7 @@ function cartReducer(state, action) {
           productId,
           weightGrams,
           quantity: 1,
-          unitPrice,
+          unitPriceCents,
         },
       ]
     }
@@ -107,14 +108,14 @@ export function CartProvider({ children }) {
       return false
     }
 
-    const unitPrice = product.pricePerKg * (weightGrams / 1000)
+    const unitPriceCents = calculateBulkPriceCents(product.pricePolicy, weightGrams)
 
     dispatch({
       type: 'ADD_ITEM',
       payload: {
         productId,
         weightGrams,
-        unitPrice,
+        unitPriceCents,
       },
     })
 
@@ -147,8 +148,8 @@ export function CartProvider({ children }) {
     0,
   )
 
-  const cartTotal = cartItems.reduce((sum, item) => {
-    return sum + item.quantity * item.unitPrice
+  const cartTotalCents = cartItems.reduce((sum, item) => {
+    return sum + item.quantity * item.unitPriceCents
   }, 0)
 
   const value = {
@@ -158,7 +159,7 @@ export function CartProvider({ children }) {
     decreaseQuantity,
     removeItem,
     cartTotalQuantity,
-    cartTotal,
+    cartTotalCents,
   }
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>

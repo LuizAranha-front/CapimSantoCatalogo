@@ -3,13 +3,9 @@ import { Link } from 'react-router-dom'
 import { PRODUCTS } from '../data/products'
 import { useCart } from '../context/CartContext'
 import { WHATSAPP_STORE_CONFIG } from '../config/whatsapp'
+import { formatCurrencyFromCents } from '../utils/currency'
 
-const currencyFormatter = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL',
-})
-
-function buildCartMessage(cartItems, orderNote, cartTotal) {
+function buildCartMessage(cartItems, orderNote, cartTotalCents) {
   const lines = []
 
   lines.push('Olá! Gostaria de fazer este pedido na Capim Santo:\n')
@@ -21,17 +17,17 @@ function buildCartMessage(cartItems, orderNote, cartTotal) {
       return
     }
 
-    const itemSubtotal = item.quantity * item.unitPrice
+    const itemSubtotalCents = item.quantity * item.unitPriceCents
 
     lines.push(
       `• ${product.name} — ${item.weightGrams} g`,
       `Quantidade: ${item.quantity}`,
-      `Subtotal: ${currencyFormatter.format(itemSubtotal)}`,
+      `Subtotal: ${formatCurrencyFromCents(itemSubtotalCents)}`,
       '',
     )
   })
 
-  lines.push(`Total: ${currencyFormatter.format(cartTotal)}`)
+  lines.push(`Total: ${formatCurrencyFromCents(cartTotalCents)}`)
 
   if (orderNote.trim()) {
     lines.push('', 'Observação:', orderNote.trim())
@@ -41,8 +37,13 @@ function buildCartMessage(cartItems, orderNote, cartTotal) {
 }
 
 function CartPage() {
-  const { cartItems, increaseQuantity, decreaseQuantity, removeItem, cartTotal } =
-    useCart()
+  const {
+    cartItems,
+    increaseQuantity,
+    decreaseQuantity,
+    removeItem,
+    cartTotalCents,
+  } = useCart()
   const [orderNote, setOrderNote] = useState('')
 
   const hasPhone = Boolean(
@@ -54,7 +55,7 @@ function CartPage() {
       return
     }
 
-    const message = buildCartMessage(cartItems, orderNote, cartTotal)
+    const message = buildCartMessage(cartItems, orderNote, cartTotalCents)
     const phone = String(WHATSAPP_STORE_CONFIG.phone).trim().replace(/\D/g, '')
 
     if (!phone) {
@@ -96,7 +97,7 @@ function CartPage() {
                 return null
               }
 
-              const itemSubtotal = item.quantity * item.unitPrice
+              const itemSubtotalCents = item.quantity * item.unitPriceCents
 
               return (
                 <article className="cart-line" key={item.itemKey}>
@@ -108,7 +109,7 @@ function CartPage() {
                   <div className="cart-price-block">
                     <span className="cart-label">Preço unitário</span>
                     <span className="cart-value">
-                      {currencyFormatter.format(item.unitPrice)}
+                      {formatCurrencyFromCents(item.unitPriceCents)}
                     </span>
                   </div>
 
@@ -138,7 +139,7 @@ function CartPage() {
                   <div className="cart-subtotal-block">
                     <span className="cart-label">Subtotal</span>
                     <span className="cart-value">
-                      {currencyFormatter.format(itemSubtotal)}
+                      {formatCurrencyFromCents(itemSubtotalCents)}
                     </span>
                   </div>
 
@@ -187,7 +188,7 @@ function CartPage() {
             <h2>Resumo</h2>
             <div className="summary-row">
               <span>Total</span>
-              <strong>{currencyFormatter.format(cartTotal)}</strong>
+              <strong>{formatCurrencyFromCents(cartTotalCents)}</strong>
             </div>
           </aside>
         </section>

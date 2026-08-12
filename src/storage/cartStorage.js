@@ -1,4 +1,5 @@
 import { BULK_SALE_CONFIG, PRODUCTS } from '../data/products'
+import { calculateBulkPriceCents } from '../domain/pricing'
 
 export const CART_STORAGE_KEY = 'capimSantoCart'
 
@@ -36,14 +37,14 @@ function normalizeStoredItem(entry) {
     return null
   }
 
-  const unitPrice = product.pricePerKg * (weightGrams / 1000)
+  const unitPriceCents = calculateBulkPriceCents(product.pricePolicy, weightGrams)
 
   return {
     itemKey: `${productId}:${weightGrams}`,
     productId,
     weightGrams,
     quantity,
-    unitPrice,
+    unitPriceCents,
   }
 }
 
