@@ -1,5 +1,6 @@
 import { useEffect, useReducer } from 'react'
 import { BULK_SALE_CONFIG, PRODUCTS } from '../data/products'
+import { isProductPurchasable } from '../domain/productAvailability'
 import { calculateBulkPriceCents } from '../domain/pricing'
 import { readStoredCartItems, saveCartItems } from '../storage/cartStorage'
 import { CartContext } from './CartContext'
@@ -104,7 +105,7 @@ export function CartProvider({ children }) {
 
     const product = PRODUCTS.find((candidate) => candidate.id === productId)
 
-    if (!product) {
+    if (!isProductPurchasable(product)) {
       return false
     }
 
@@ -123,6 +124,18 @@ export function CartProvider({ children }) {
   }
 
   const increaseQuantity = (itemKey) => {
+    const item = cartItems.find((candidate) => candidate.itemKey === itemKey)
+
+    if (!item) {
+      return
+    }
+
+    const product = PRODUCTS.find((candidate) => candidate.id === item.productId)
+
+    if (!isProductPurchasable(product)) {
+      return
+    }
+
     dispatch({
       type: 'INCREASE_QUANTITY',
       payload: { itemKey },
