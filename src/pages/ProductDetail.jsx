@@ -6,11 +6,8 @@ import {
   getCategoryNameById,
   getProductBySlug,
 } from '../data/products'
-
-const currencyFormatter = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL',
-})
+import { calculateBulkPriceCents } from '../domain/pricing'
+import { formatCurrencyFromCents } from '../utils/currency'
 
 function ProductDetail() {
   const { slug } = useParams()
@@ -24,7 +21,7 @@ function ProductDetail() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [modalProductName, setModalProductName] = useState('')
   const [modalWeight, setModalWeight] = useState(null)
-  const [modalUnitPrice, setModalUnitPrice] = useState(null)
+  const [modalUnitPriceCents, setModalUnitPriceCents] = useState(null)
 
   useEffect(() => {
     if (!isModalOpen) {
@@ -70,9 +67,9 @@ function ProductDetail() {
     selectedWeightValue >= BULK_SALE_CONFIG.minWeightGrams &&
     selectedWeightValue % BULK_SALE_CONFIG.stepGrams === 0
 
-  const calculatedPrice =
+  const calculatedPriceCents =
     isBulkProduct && validCustomWeight
-      ? product.pricePerKg * (selectedWeightValue / 1000)
+      ? calculateBulkPriceCents(product.pricePolicy, selectedWeightValue)
       : null
 
   const closeModal = () => {
@@ -116,11 +113,14 @@ function ProductDetail() {
     const added = addItem(product.id, weightToAdd)
 
     if (added) {
-      const calculatedPriceForWeight = product.pricePerKg * (weightToAdd / 1000)
+      const calculatedPriceForWeightCents = calculateBulkPriceCents(
+        product.pricePolicy,
+        weightToAdd,
+      )
 
       setModalProductName(product.name)
       setModalWeight(weightToAdd)
-      setModalUnitPrice(calculatedPriceForWeight)
+      setModalUnitPriceCents(calculatedPriceForWeightCents)
       setIsModalOpen(true)
     }
   }
@@ -226,7 +226,12 @@ function ProductDetail() {
 
             <div className="price-per-kg">
               <span>Preço por kg:</span>
-              <strong>{currencyFormatter.format(product.pricePerKg)}</strong>
+              <strong>
+                {formatCurrencyFromCents(
+                  product.pricePolicy.priceCents,
+                  product.pricePolicy.currency,
+                )}
+              </strong>
             </div>
 
             {isBulkProduct && (
@@ -287,9 +292,10 @@ function ProductDetail() {
                   <span className="price-label">Preço estimado</span>
                   {validCustomWeight || showCustomWeight === false ? (
                     <span className="price-total">
-                      {currencyFormatter.format(
-                        calculatedPrice ??
-                          product.pricePerKg * (selectedWeight / 1000),
+                      {formatCurrencyFromCents(
+                        calculatedPriceCents ??
+                          calculateBulkPriceCents(product.pricePolicy, selectedWeight),
+                        product.pricePolicy.currency,
                       )}
                     </span>
                   ) : (
@@ -354,7 +360,10 @@ function ProductDetail() {
                     <div className="modal-detail-row">
                       <span className="modal-label">Preço correspondente</span>
                       <span className="modal-value">
-                        {currencyFormatter.format(modalUnitPrice)}
+                        {formatCurrencyFromCents(
+                          modalUnitPriceCents,
+                          product.pricePolicy.currency,
+                        )}
                       </span>
                     </div>
                   </div>

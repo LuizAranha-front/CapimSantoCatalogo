@@ -5,12 +5,14 @@ import ProductDetail from './pages/ProductDetail'
 import CartPage from './pages/CartPage'
 import { useCart } from './context/CartContext'
 import { CartProvider } from './context/CartProvider'
-import { CATEGORY_DEFS, PRODUCTS, getCategoryNameById } from './data/products'
-
-const currencyFormatter = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL',
-})
+import {
+  BULK_SALE_CONFIG,
+  CATEGORY_DEFS,
+  PRODUCTS,
+  getCategoryNameById,
+} from './data/products'
+import { calculateBulkPriceCents } from './domain/pricing'
+import { formatCurrencyFromCents } from './utils/currency'
 
 function normalizeText(value = '') {
   return value
@@ -106,7 +108,10 @@ function CatalogPage() {
 
           <div className="product-grid">
             {filteredProducts.map((product) => {
-              const firstPrice = product.pricePerKg / 20
+              const firstPriceCents = calculateBulkPriceCents(
+                product.pricePolicy,
+                BULK_SALE_CONFIG.minWeightGrams,
+              )
 
               return (
                 <article className="product-card" key={product.id}>
@@ -142,9 +147,14 @@ function CatalogPage() {
                     <p className="price-line">
                       <span className="price-prefix">A partir de</span>{' '}
                       <span className="price-highlight">
-                        {currencyFormatter.format(firstPrice)}
+                        {formatCurrencyFromCents(
+                          firstPriceCents,
+                          product.pricePolicy.currency,
+                        )}
                       </span>{' '}
-                      <span className="price-unit">/ 50 g</span>
+                      <span className="price-unit">
+                        / {BULK_SALE_CONFIG.minWeightGrams} g
+                      </span>
                     </p>
 
                     <Link to={`/produto/${product.slug}`} className="product-button">
