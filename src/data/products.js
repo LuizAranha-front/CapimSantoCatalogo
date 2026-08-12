@@ -112,9 +112,6 @@ export const PRODUCTS = productDefinitions.map((product) => {
   return {
     ...product,
     category: getCategoryNameById(product.categoryId),
-    image: product.imagePrimary,
-    available: product.isAvailable,
-    featured: product.isFeatured,
   }
 })
 
