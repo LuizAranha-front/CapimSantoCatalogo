@@ -111,7 +111,6 @@ const productDefinitions = [
 export const PRODUCTS = productDefinitions.map((product) => {
   return {
     ...product,
-    category: getCategoryNameById(product.categoryId),
   }
 })
 
@@ -119,7 +118,6 @@ export function getProductBySlug(slug) {
   return PRODUCTS.find((product) => product.slug === slug)
 }
 
-export function getProductsByCategory(category) {
-  if (!category || category === 'Todos') return PRODUCTS
-  return PRODUCTS.filter((product) => product.category === category)
+export function getProductsByCategory(categoryId) {
+  return PRODUCTS.filter((product) => product.categoryId === categoryId)
 }
