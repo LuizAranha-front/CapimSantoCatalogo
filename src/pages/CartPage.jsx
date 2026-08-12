@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { PRODUCTS } from '../data/products'
 import { useCart } from '../context/CartContext'
 import { WHATSAPP_STORE_CONFIG } from '../config/whatsapp'
+import { isProductPurchasable } from '../domain/productAvailability'
 import { formatCurrencyFromCents } from '../utils/currency'
 
 function buildCartMessage(cartItems, orderNote, cartTotalCents) {
@@ -49,9 +50,14 @@ function CartPage() {
   const hasPhone = Boolean(
     WHATSAPP_STORE_CONFIG.phone && String(WHATSAPP_STORE_CONFIG.phone).trim(),
   )
+  const hasUnpurchasableItems = cartItems.some((item) => {
+    const product = PRODUCTS.find((candidate) => candidate.id === item.productId)
+
+    return Boolean(product) && !isProductPurchasable(product)
+  })
 
   const handleFinalizeWhatsApp = () => {
-    if (cartItems.length === 0 || !hasPhone) {
+    if (cartItems.length === 0 || !hasPhone || hasUnpurchasableItems) {
       return
     }
 
@@ -97,13 +103,20 @@ function CartPage() {
                 return null
               }
 
+              const isPurchasable = isProductPurchasable(product)
               const itemSubtotalCents = item.quantity * item.unitPriceCents
 
               return (
-                <article className="cart-line" key={item.itemKey}>
+                <article
+                  className={`cart-line ${!isPurchasable ? 'cart-line-unavailable' : ''}`}
+                  key={item.itemKey}
+                >
                   <div className="cart-product-name">
                     <span className="cart-product-title">{product.name}</span>
                     <span className="cart-product-weight">{item.weightGrams} g</span>
+                    {!isPurchasable && (
+                      <span className="cart-unavailable-badge">Indisponível</span>
+                    )}
                   </div>
 
                   <div className="cart-price-block">
@@ -130,6 +143,7 @@ function CartPage() {
                         className="quantity-button"
                         onClick={() => increaseQuantity(item.itemKey)}
                         aria-label="Aumentar quantidade"
+                        disabled={!isPurchasable}
                       >
                         +
                       </button>
@@ -172,11 +186,19 @@ function CartPage() {
                     WhatsApp da loja ainda não configurado.
                   </span>
                 )}
+                {hasUnpurchasableItems && (
+                  <p className="cart-availability-warning">
+                    Há produtos indisponíveis no carrinho. Remova-os ou ajuste o
+                    pedido antes de finalizar.
+                  </p>
+                )}
                 <button
                   type="button"
                   className="whatsapp-button"
                   onClick={handleFinalizeWhatsApp}
-                  disabled={cartItems.length === 0 || !hasPhone}
+                  disabled={
+                    cartItems.length === 0 || !hasPhone || hasUnpurchasableItems
+                  }
                 >
                   Finalizar pedido pelo WhatsApp
                 </button>

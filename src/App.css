@@ -751,6 +751,11 @@
   background: #fffefb;
 }
 
+.cart-line-unavailable {
+  border-color: #e4cabc;
+  background: #fffaf6;
+}
+
 .cart-product-title {
   display: block;
   color: #29451d;
@@ -764,6 +769,17 @@
   font-size: 0.74rem;
   font-weight: 700;
   color: #6b7b5b;
+}
+
+.cart-unavailable-badge {
+  display: inline-flex;
+  margin-top: 8px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #f7e9df;
+  color: #924b2b;
+  font-size: 0.7rem;
+  font-weight: 800;
 }
 
 .cart-label {
@@ -799,6 +815,11 @@
   height: 28px;
   font-weight: 800;
   cursor: pointer;
+}
+
+.quantity-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .cart-quantity {
@@ -884,6 +905,15 @@
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.cart-availability-warning {
+  flex-basis: 100%;
+  margin: 0;
+  color: #8a4024;
+  font-size: 0.76rem;
+  font-weight: 800;
+  line-height: 1.45;
 }
 
 .whatsapp-button {
