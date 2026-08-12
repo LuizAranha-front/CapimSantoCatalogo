@@ -7,6 +7,10 @@ import {
   getProductBySlug,
 } from '../data/products'
 import { calculateBulkPriceCents } from '../domain/pricing'
+import {
+  isProductPubliclyVisible,
+  isProductPurchasable,
+} from '../domain/productAvailability'
 import { formatCurrencyFromCents } from '../utils/currency'
 
 function ProductDetail() {
@@ -41,7 +45,7 @@ function ProductDetail() {
     }
   }, [isModalOpen])
 
-  if (!product) {
+  if (!product || !isProductPubliclyVisible(product)) {
     return (
       <main className="product-detail-page">
         <section className="product-not-found">
@@ -56,6 +60,7 @@ function ProductDetail() {
   }
 
   const isBulkProduct = product.saleType === 'bulk'
+  const isPurchasable = isProductPurchasable(product)
   const categoryName = getCategoryNameById(product.categoryId)
 
   const selectedWeightValue = showCustomWeight
@@ -83,6 +88,10 @@ function ProductDetail() {
   }
 
   const handleAddToCart = () => {
+    if (!isProductPurchasable(product)) {
+      return
+    }
+
     if (!isBulkProduct) {
       return
     }
@@ -199,6 +208,10 @@ function ProductDetail() {
 
             <p className="detail-description">{product.description}</p>
 
+            {!isPurchasable && (
+              <p className="detail-unavailable-notice">Indisponível</p>
+            )}
+
             <div className="detail-section">
               <h2>Uso sugerido</h2>
               <p>{product.usageSuggestion}</p>
@@ -308,7 +321,10 @@ function ProductDetail() {
                     type="button"
                     className="add-cart-button"
                     onClick={handleAddToCart}
-                    disabled={showCustomWeight && Boolean(customWeightError)}
+                    disabled={
+                      !isPurchasable ||
+                      (showCustomWeight && Boolean(customWeightError))
+                    }
                   >
                     Adicionar ao carrinho
                   </button>
@@ -318,7 +334,12 @@ function ProductDetail() {
 
             {!isBulkProduct && (
               <div className="add-cart-row">
-                <button type="button" className="add-cart-button" onClick={handleAddToCart}>
+                <button
+                  type="button"
+                  className="add-cart-button"
+                  onClick={handleAddToCart}
+                  disabled={!isPurchasable}
+                >
                   Adicionar ao carrinho
                 </button>
               </div>

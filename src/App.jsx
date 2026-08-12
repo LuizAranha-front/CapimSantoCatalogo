@@ -12,6 +12,10 @@ import {
   getCategoryNameById,
 } from './data/products'
 import { calculateBulkPriceCents } from './domain/pricing'
+import {
+  isProductPubliclyVisible,
+  isProductPurchasable,
+} from './domain/productAvailability'
 import { formatCurrencyFromCents } from './utils/currency'
 
 function normalizeText(value = '') {
@@ -30,6 +34,10 @@ function CatalogPage() {
 
   const filteredProducts = useMemo(() => {
     return PRODUCTS.filter((product) => {
+      if (!isProductPubliclyVisible(product)) {
+        return false
+      }
+
       const matchesCategory =
         selectedCategoryId === 'all' || product.categoryId === selectedCategoryId
 
@@ -108,13 +116,17 @@ function CatalogPage() {
 
           <div className="product-grid">
             {filteredProducts.map((product) => {
+              const isPurchasable = isProductPurchasable(product)
               const firstPriceCents = calculateBulkPriceCents(
                 product.pricePolicy,
                 BULK_SALE_CONFIG.minWeightGrams,
               )
 
               return (
-                <article className="product-card" key={product.id}>
+                <article
+                  className={`product-card ${!isPurchasable ? 'product-card-unavailable' : ''}`}
+                  key={product.id}
+                >
                   <div className="product-image-wrap">
                     <img
                       className="product-image"
@@ -142,6 +154,9 @@ function CatalogPage() {
                       <span className="sale-type">
                         {product.saleType === 'bulk' ? 'A granel' : 'Por unidade'}
                       </span>
+                      {!isPurchasable && (
+                        <span className="unavailable-badge">Indisponível</span>
+                      )}
                     </div>
 
                     <p className="price-line">
