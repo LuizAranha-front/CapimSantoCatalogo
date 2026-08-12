@@ -109,13 +109,9 @@ const productDefinitions = [
 ]
 
 export const PRODUCTS = productDefinitions.map((product) => {
-  const pricePerKg = product.pricePolicy.priceCents / 100
-
   return {
     ...product,
     category: getCategoryNameById(product.categoryId),
-    pricePerKg,
-    unitPrice: null,
     image: product.imagePrimary,
     available: product.isAvailable,
     featured: product.isFeatured,
