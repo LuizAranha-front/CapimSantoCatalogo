@@ -43,7 +43,7 @@ const productDefinitions = [
     slug: 'chia',
     name: 'Semente de Chia',
     categoryId: 'sementes',
-    status: 'draft',
+    status: 'active',
     isAvailable: true,
     isFeatured: false,
     saleType: 'bulk',
