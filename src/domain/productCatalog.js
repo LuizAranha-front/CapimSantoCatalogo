@@ -1,3 +1,5 @@
+import { isProductPubliclyVisible } from './productAvailability'
+
 const nameCollator = new Intl.Collator('pt-BR', {
   sensitivity: 'variant',
 })
@@ -6,6 +8,16 @@ const idCollator = new Intl.Collator('pt-BR', {
   numeric: true,
   sensitivity: 'variant',
 })
+
+export function getPublicCatalogCategories(categories, products) {
+  const publicCategoryIds = new Set(
+    products
+      .filter(isProductPubliclyVisible)
+      .map((product) => product.categoryId),
+  )
+
+  return categories.filter((category) => publicCategoryIds.has(category.id))
+}
 
 export function sortProductsByDisplayOrder(products) {
   return [...products].sort((firstProduct, secondProduct) => {

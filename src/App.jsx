@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
 import './App.css'
 import ProductDetail from './pages/ProductDetail'
@@ -8,7 +8,10 @@ import { CartProvider } from './context/CartProvider'
 import { CATEGORY_DEFS, getCategoryNameById } from './data/categories'
 import { BULK_SALE_CONFIG, PRODUCTS } from './data/products'
 import { calculateBulkPriceCents } from './domain/pricing'
-import { sortProductsByDisplayOrder } from './domain/productCatalog'
+import {
+  getPublicCatalogCategories,
+  sortProductsByDisplayOrder,
+} from './domain/productCatalog'
 import {
   isProductPubliclyVisible,
   isProductPurchasable,
@@ -28,6 +31,21 @@ function CatalogPage() {
   const [selectedCategoryId, setSelectedCategoryId] = useState('all')
 
   const normalizedSearchTerm = normalizeText(searchTerm)
+  const publicCatalogCategories = useMemo(
+    () => getPublicCatalogCategories(CATEGORY_DEFS, PRODUCTS),
+    [],
+  )
+
+  useEffect(() => {
+    if (
+      selectedCategoryId !== 'all' &&
+      !publicCatalogCategories.some(
+        (category) => category.id === selectedCategoryId,
+      )
+    ) {
+      setSelectedCategoryId('all')
+    }
+  }, [publicCatalogCategories, selectedCategoryId])
 
   const filteredProducts = useMemo(() => {
     const matchingProducts = PRODUCTS.filter((product) => {
@@ -95,7 +113,7 @@ function CatalogPage() {
               Todos
             </button>
 
-            {CATEGORY_DEFS.map((category) => (
+            {publicCatalogCategories.map((category) => (
               <button
                 key={category.id}
                 type="button"
