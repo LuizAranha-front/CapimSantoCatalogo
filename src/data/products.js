@@ -24,7 +24,7 @@ const productDefinitions = [
     },
     bulkConfig: null,
     unitConfig: null,
-    imagePrimary: null,
+    imagePrimary: '/images/products/hibisco-01.webp',
     shortDescription:
       'Flores desidratadas de hibisco utilizadas principalmente no preparo de infusões.',
     description:
@@ -61,7 +61,7 @@ const productDefinitions = [
     },
     bulkConfig: null,
     unitConfig: null,
-    imagePrimary: null,
+    imagePrimary: '/images/products/chia-01.webp',
     shortDescription:
       'Sementes de chia para uso alimentar, podendo ser consumidas inteiras ou hidratadas.',
     description:
@@ -101,7 +101,7 @@ const productDefinitions = [
     },
     bulkConfig: null,
     unitConfig: null,
-    imagePrimary: null,
+    imagePrimary: '/images/products/curcuma-01.webp',
     shortDescription:
       'Cúrcuma em pó, também conhecida como açafrão-da-terra.',
     description:
@@ -139,7 +139,8 @@ const productDefinitions = [
     },
     bulkConfig: null,
     unitConfig: null,
-    imagePrimary: null,
+    imagePrimary:
+      '/images/products/milho-torrado-com-mostarda-e-mel-01.webp',
     shortDescription:
       'Milho torrado crocante com sabor de mostarda e mel.',
     description:
