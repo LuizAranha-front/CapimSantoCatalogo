@@ -215,7 +215,7 @@ function ProductDetail() {
             </div>
 
             <div className="detail-section">
-              <h2>Propriedades</h2>
+              <h2>Benefícios e propriedades</h2>
               <ul className="detail-list">
                 {product.properties.map((property) => (
                   <li key={property}>{property}</li>
