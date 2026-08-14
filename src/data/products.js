@@ -31,7 +31,9 @@ const productDefinitions = [
       'Flores desidratadas de hibisco, de sabor levemente ácido e coloração avermelhada. Muito utilizadas no preparo de chás e bebidas quentes ou geladas, podendo também ser combinadas com outras ervas, especiarias e frutas.',
     usageSuggestion:
       'Prepare em infusão com água quente, coe e consuma quente ou gelado. Pode ser combinado com hortelã, capim-santo, gengibre, canela, limão ou laranja. Também pode ser utilizado em geleias, caldas e outras preparações culinárias.',
-    properties: [],
+    properties: [
+      'Possui antocianinas e polifenóis, compostos naturais característicos do hibisco.',
+    ],
     cautions: ['Consumir com moderação.'],
     sortOrder: 10,
   },
@@ -58,20 +60,15 @@ const productDefinitions = [
     description:
       'Sementes de chia para uso alimentar, podendo ser consumidas inteiras ou hidratadas em diferentes preparações.',
     usageSuggestion:
-      'Adicionar a iogurtes, frutas, vitaminas, sucos, mingaus e receitas. Pode ser hidratada em água ou outro líquido antes do consumo. Pode ser utilizada em pães, bolos, panquecas e outras preparações.',
+      'Adicione a iogurtes, frutas, vitaminas, sucos e mingaus. A chia também pode ser hidratada em água ou outro líquido antes do consumo e utilizada no preparo de pães, bolos, panquecas e outras receitas.',
     properties: [
       'Rica em fibras.',
-      'Fonte vegetal de ômega-3.',
-      'Fonte de proteínas.',
-      'Contém minerais como cálcio, magnésio e fósforo.',
-      'Pode auxiliar no funcionamento do intestino.',
-      'Pode contribuir para maior sensação de saciedade.',
+      'Fonte de ômega-3 de origem vegetal.',
+      'As fibras auxiliam no funcionamento do intestino.',
     ],
     cautions: [
-      'Consumir com boa ingestão de líquidos.',
-      'Evitar consumir grande quantidade de sementes secas de uma só vez.',
-      'Pessoas com dificuldade para engolir devem ter atenção especial.',
-      'Pessoas que utilizam medicamentos ou possuem condições de saúde específicas devem buscar orientação profissional em caso de consumo frequente.',
+      'Consuma acompanhada de boa ingestão de líquidos.',
+      'Evite consumir grande quantidade de sementes secas de uma só vez, especialmente em caso de dificuldade para engolir.',
     ],
     sortOrder: 20,
   },
