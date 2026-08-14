@@ -214,14 +214,16 @@ function ProductDetail() {
               <p>{product.usageSuggestion}</p>
             </div>
 
-            <div className="detail-section">
-              <h2>Benefícios e propriedades</h2>
-              <ul className="detail-list">
-                {product.properties.map((property) => (
-                  <li key={property}>{property}</li>
-                ))}
-              </ul>
-            </div>
+            {product.properties.length > 0 && (
+              <div className="detail-section">
+                <h2>Benefícios e propriedades</h2>
+                <ul className="detail-list">
+                  {product.properties.map((property) => (
+                    <li key={property}>{property}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {product.cautions && product.cautions.length > 0 && (
               <div className="detail-section">

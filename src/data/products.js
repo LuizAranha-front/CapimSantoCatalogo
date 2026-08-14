@@ -28,20 +28,11 @@ const productDefinitions = [
     shortDescription:
       'Flores desidratadas de hibisco utilizadas principalmente no preparo de infusões.',
     description:
-      'Flores desidratadas de hibisco utilizadas principalmente no preparo de infusões. Possuem sabor levemente ácido e coloração avermelhada característica.',
+      'Flores desidratadas de hibisco, de sabor levemente ácido e coloração avermelhada. Muito utilizadas no preparo de chás e bebidas quentes ou geladas, podendo também ser combinadas com outras ervas, especiarias e frutas.',
     usageSuggestion:
-      'Preparar como chá quente ou gelado. Pode ser combinado com hortelã, capim-santo, gengibre, canela ou frutas cítricas. Também pode ser utilizado em geleias, caldas e outras preparações culinárias.',
-    properties: [
-      'Rico em antioxidantes.',
-      'Pode auxiliar na eliminação de líquidos e na redução da retenção de líquidos.',
-      'Pode contribuir para a saúde cardiovascular e para a manutenção de uma pressão arterial saudável.',
-      'Pode fazer parte de uma alimentação equilibrada.',
-    ],
-    cautions: [
-      'Pessoas com pressão baixa devem consumir com cautela.',
-      'Gestantes, lactantes e pessoas que utilizam medicamentos devem buscar orientação profissional antes do consumo frequente.',
-      'Evitar consumo excessivo.',
-    ],
+      'Prepare em infusão com água quente, coe e consuma quente ou gelado. Pode ser combinado com hortelã, capim-santo, gengibre, canela, limão ou laranja. Também pode ser utilizado em geleias, caldas e outras preparações culinárias.',
+    properties: [],
+    cautions: ['Consumir com moderação.'],
     sortOrder: 10,
   },
   {
