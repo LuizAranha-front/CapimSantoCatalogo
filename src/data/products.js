@@ -13,7 +13,7 @@ const productDefinitions = [
     slug: 'hibisco',
     name: 'Hibisco',
     categoryId: 'chas-e-ervas',
-    status: 'draft',
+    status: 'active',
     isAvailable: true,
     isFeatured: false,
     saleType: 'bulk',
