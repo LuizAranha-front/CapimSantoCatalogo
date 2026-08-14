@@ -32,7 +32,7 @@ const productDefinitions = [
     usageSuggestion:
       'Prepare em infusão com água quente, coe e consuma quente ou gelado. Pode ser combinado com hortelã, capim-santo, gengibre, canela, limão ou laranja. Também pode ser utilizado em geleias, caldas e outras preparações culinárias.',
     properties: [
-      'Possui antocianinas e polifenóis, compostos naturais característicos do hibisco.',
+      'Possui antocianinas e outros polifenóis, compostos naturais com ação antioxidante.',
     ],
     cautions: ['Consumir com moderação.'],
     sortOrder: 10,
@@ -78,7 +78,7 @@ const productDefinitions = [
     slug: 'curcuma',
     name: 'Cúrcuma (Açafrão-da-terra)',
     categoryId: 'temperos-e-especiarias',
-    status: 'draft',
+    status: 'active',
     isAvailable: true,
     isFeatured: false,
     saleType: 'bulk',
@@ -93,20 +93,15 @@ const productDefinitions = [
     shortDescription:
       'Cúrcuma em pó, também conhecida como açafrão-da-terra.',
     description:
-      'Cúrcuma em pó, também conhecida como açafrão-da-terra. Possui coloração amarelo-alaranjada intensa e sabor característico.',
+      'Cúrcuma moída, também conhecida como açafrão-da-terra. É um tempero de coloração amarelo-alaranjada intensa e sabor característico.',
     usageSuggestion:
-      'Usar em arroz, carnes, frango, peixe, legumes, sopas, molhos e caldos. Pode ser adicionada em pequenas quantidades a chás e outras bebidas. Começar com pequenas quantidades por causa do sabor e da coloração marcantes.',
+      'Use em arroz, carnes, peixes, legumes, sopas, molhos e caldos. Também pode ser adicionada, em pequenas quantidades, a chás e outras bebidas. Pode ser combinada com pimenta-do-reino em preparações salgadas. Comece com pouco, pois seu sabor e sua coloração são marcantes.',
     properties: [
-      'Rica em compostos antioxidantes.',
-      'Possui curcumina, composto natural bastante estudado.',
-      'Possui compostos com atividade anti-inflamatória estudada.',
-      'Pode contribuir para uma alimentação rica em compostos antioxidantes.',
+      'Possui curcumina, composto natural da cúrcuma com atividade antioxidante.',
     ],
     cautions: [
       'Consumir com moderação.',
       'O uso culinário é diferente do consumo de extratos ou suplementos concentrados.',
-      'Pessoas com problemas no fígado, vesícula, úlceras ou que utilizam medicamentos devem buscar orientação profissional antes do consumo frequente ou em grandes quantidades.',
-      'Gestantes e lactantes devem buscar orientação profissional para usos acima das quantidades culinárias habituais.',
     ],
     sortOrder: 30,
   },
