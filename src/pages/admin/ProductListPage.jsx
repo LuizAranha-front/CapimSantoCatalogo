@@ -29,8 +29,10 @@ function ProductListPage() {
     deactivateProduct,
     reactivateProduct,
     archiveProduct,
+    restoreDefaultCatalog,
   } = useCatalog()
   const [actionError, setActionError] = useState('')
+  const [actionSuccess, setActionSuccess] = useState('')
   const sortedProducts = useMemo(
     () => sortProductsByDisplayOrder(products),
     [products],
@@ -44,11 +46,34 @@ function ProductListPage() {
     const result = action(productId)
 
     if (!result.ok) {
+      setActionSuccess('')
       setActionError(result.message ?? 'Não foi possível alterar o produto.')
       return
     }
 
     setActionError('')
+    setActionSuccess('')
+  }
+
+  const handleRestoreDefaultCatalog = () => {
+    const confirmed = window.confirm(
+      'Restaurar o catálogo padrão? Todos os produtos criados e todas as alterações locais serão substituídos pelos dados padrão. Esta ação não pode ser desfeita nesta versão.',
+    )
+
+    if (!confirmed) {
+      return
+    }
+
+    const result = restoreDefaultCatalog()
+
+    if (!result.ok) {
+      setActionSuccess('')
+      setActionError(result.message)
+      return
+    }
+
+    setActionError('')
+    setActionSuccess('Catálogo padrão restaurado.')
   }
 
   return (
@@ -70,12 +95,24 @@ function ProductListPage() {
           <Link className="admin-primary-button" to="/admin/products/new">
             Novo produto
           </Link>
+          <button
+            className="admin-restore-button"
+            type="button"
+            onClick={handleRestoreDefaultCatalog}
+          >
+            Restaurar catálogo padrão
+          </button>
         </div>
       </header>
 
       {actionError && (
         <p className="admin-form-error admin-action-error" role="alert">
           {actionError}
+        </p>
+      )}
+      {actionSuccess && (
+        <p className="admin-action-success" role="status">
+          {actionSuccess}
         </p>
       )}
 

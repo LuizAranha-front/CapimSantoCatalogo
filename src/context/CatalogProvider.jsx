@@ -8,6 +8,7 @@ import { getProductPublicationProblems } from '../domain/productPublication'
 import { validateCatalogData } from '../domain/productValidation'
 import {
   getProducts,
+  resetProducts,
   saveProducts,
 } from '../repositories/localProductRepository'
 import { CatalogContext } from './CatalogContext'
@@ -282,6 +283,21 @@ export function CatalogProvider({ children }) {
     [changeProductLifecycle],
   )
 
+  const restoreDefaultCatalog = useCallback(() => {
+    try {
+      const restoredProducts = resetProducts()
+      setCatalogState({ products: restoredProducts, error: null })
+
+      return { ok: true, products: restoredProducts }
+    } catch {
+      return {
+        ok: false,
+        type: 'persistence',
+        message: 'Não foi possível restaurar o catálogo padrão.',
+      }
+    }
+  }, [])
+
   const value = useMemo(
     () => ({
       products,
@@ -293,6 +309,7 @@ export function CatalogProvider({ children }) {
       deactivateProduct,
       reactivateProduct,
       archiveProduct,
+      restoreDefaultCatalog,
     }),
     [
       products,
@@ -304,6 +321,7 @@ export function CatalogProvider({ children }) {
       deactivateProduct,
       reactivateProduct,
       archiveProduct,
+      restoreDefaultCatalog,
     ],
   )
 

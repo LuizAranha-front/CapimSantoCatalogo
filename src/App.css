@@ -1141,7 +1141,30 @@
 .admin-list-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+}
+
+.admin-restore-button {
+  border: 1px solid #d8b8a7;
+  border-radius: 10px;
+  padding: 11px 16px;
+  background: #fff8f4;
+  color: #88452c;
+  font-size: 0.78rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.admin-action-success {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #bdd7b8;
+  border-radius: 10px;
+  background: #f4fbf2;
+  color: #345b2e;
+  font-size: 0.78rem;
+  font-weight: 800;
 }
 
 .admin-products-panel {
