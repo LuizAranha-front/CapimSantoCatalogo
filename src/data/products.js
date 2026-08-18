@@ -111,7 +111,7 @@ const productDefinitions = [
     slug: 'milho-torrado-com-mostarda-e-mel',
     name: 'Milho Torrado Sabor Mostarda e Mel',
     categoryId: 'petiscos-e-snacks',
-    status: 'draft',
+    status: 'active',
     isAvailable: true,
     isFeatured: false,
     saleType: 'bulk',
