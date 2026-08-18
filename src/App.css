@@ -1428,6 +1428,22 @@
   font-weight: 800;
 }
 
+.admin-stock-untracked {
+  color: #415f3b;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.admin-stock-untracked p {
+  margin: 0 0 12px;
+}
+
+.admin-stock-untracked label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .admin-form-actions {
   display: flex;
   justify-content: flex-end;

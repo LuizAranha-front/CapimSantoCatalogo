@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { reconcileInventoryRecords } from '../domain/inventory'
+import {
+  getStockUnitForProduct,
+  reconcileInventoryRecords,
+  validateInventoryRecord,
+} from '../domain/inventory'
 import {
   getInventory,
+  resetInventory,
   saveInventory,
 } from '../repositories/localInventoryRepository'
 import { useCatalog } from './CatalogContext'
@@ -50,9 +55,92 @@ export function InventoryProvider({ children }) {
     [currentInventoryRecords],
   )
 
+  const setTrackedInventoryForProduct = useCallback(
+    (product, availableQuantity) => {
+      let stockUnit
+
+      try {
+        stockUnit = getStockUnitForProduct(product)
+      } catch {
+        return {
+          ok: false,
+          type: 'validation',
+          message: 'Não foi possível determinar a unidade de estoque do produto.',
+        }
+      }
+
+      const trackedRecord = {
+        productId: product?.id,
+        trackingMode: 'tracked',
+        stockUnit,
+        availableQuantity,
+      }
+      const validationErrors = validateInventoryRecord(trackedRecord, product)
+
+      if (validationErrors.length > 0) {
+        return {
+          ok: false,
+          type: 'validation',
+          errors: validationErrors,
+          message: 'Informe uma quantidade de estoque válida.',
+        }
+      }
+
+      const hasProduct = products.some((candidate) => candidate.id === product.id)
+      const productsForValidation = hasProduct ? products : [...products, product]
+      const nextRecords = currentInventoryRecords.some(
+        (record) => record.productId === product.id,
+      )
+        ? currentInventoryRecords.map((record) =>
+            record.productId === product.id ? trackedRecord : record,
+          )
+        : [...currentInventoryRecords, trackedRecord]
+
+      try {
+        const persistedRecords = saveInventory(
+          nextRecords,
+          productsForValidation,
+        )
+        setInventoryState({ inventoryRecords: persistedRecords, error: null })
+        return { ok: true, record: trackedRecord }
+      } catch {
+        return {
+          ok: false,
+          type: 'persistence',
+          message: 'Não foi possível salvar o estoque. Tente novamente.',
+        }
+      }
+    },
+    [currentInventoryRecords, products],
+  )
+
+  const restoreDefaultInventory = useCallback((restoredProducts) => {
+    try {
+      const restoredRecords = resetInventory(restoredProducts)
+      setInventoryState({ inventoryRecords: restoredRecords, error: null })
+      return { ok: true, records: restoredRecords }
+    } catch {
+      return {
+        ok: false,
+        type: 'persistence',
+        message: 'O catálogo foi restaurado, mas não foi possível restaurar o estoque.',
+      }
+    }
+  }, [])
+
   const value = useMemo(
-    () => ({ inventoryRecords: currentInventoryRecords, getInventoryRecord }),
-    [currentInventoryRecords, getInventoryRecord],
+    () => ({
+      inventoryRecords: currentInventoryRecords,
+      getInventoryRecord,
+      setTrackedInventoryForProduct,
+      restoreDefaultInventory,
+    }),
+    [
+      currentInventoryRecords,
+      getInventoryRecord,
+      setTrackedInventoryForProduct,
+      restoreDefaultInventory,
+    ],
   )
 
   if (error || (reconciliation && reconciliation.errors.length > 0)) {

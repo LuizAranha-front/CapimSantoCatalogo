@@ -10,6 +10,7 @@ import {
   saveCartItems,
 } from '../storage/cartStorage'
 import { useCatalog } from './CatalogContext'
+import { useInventory } from './InventoryContext'
 import { CartContext } from './CartContext'
 
 function cartReducer(state, action) {
@@ -70,6 +71,7 @@ function cartReducer(state, action) {
 
 export function CartProvider({ children }) {
   const { products, getProductById } = useCatalog()
+  const { getInventoryRecord } = useInventory()
   const [cartItems, dispatch] = useReducer(
     cartReducer,
     products,
@@ -90,7 +92,7 @@ export function CartProvider({ children }) {
   const addItem = (productId, selection) => {
     const product = getProductById(productId)
 
-    if (!isProductPurchasable(product)) {
+    if (!isProductPurchasable(product, getInventoryRecord(productId))) {
       return false
     }
 
@@ -119,7 +121,7 @@ export function CartProvider({ children }) {
 
     const product = getProductById(item.productId)
 
-    if (!isProductPurchasable(product)) {
+    if (!isProductPurchasable(product, getInventoryRecord(item.productId))) {
       return
     }
 

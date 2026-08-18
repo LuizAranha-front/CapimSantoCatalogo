@@ -10,6 +10,7 @@ import { CatalogProvider } from './context/CatalogProvider'
 import { useCart } from './context/CartContext'
 import { CartProvider } from './context/CartProvider'
 import { InventoryProvider } from './context/InventoryProvider'
+import { useInventory } from './context/InventoryContext'
 import { CATEGORY_DEFS, getCategoryNameById } from './data/categories'
 import { BULK_SALE_CONFIG } from './data/products'
 import { calculateBulkPriceCents } from './domain/pricing'
@@ -32,6 +33,7 @@ function normalizeText(value = '') {
 
 function CatalogPage() {
   const { products } = useCatalog()
+  const { getInventoryRecord } = useInventory()
   const { cartTotalQuantity } = useCart()
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategoryId, setSelectedCategoryId] = useState('all')
@@ -139,7 +141,10 @@ function CatalogPage() {
 
           <div className="product-grid">
             {filteredProducts.map((product) => {
-              const isPurchasable = isProductPurchasable(product)
+              const isPurchasable = isProductPurchasable(
+                product,
+                getInventoryRecord(product.id),
+              )
               const hasValidBulkPrice =
                 product.saleType === 'bulk' &&
                 product.pricePolicy.mode === 'per_kg'

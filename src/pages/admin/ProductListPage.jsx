@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../../context/CatalogContext'
+import { useInventory } from '../../context/InventoryContext'
 import { getCategoryNameById } from '../../data/categories'
 import { sortProductsByDisplayOrder } from '../../domain/productCatalog'
 import { formatCurrencyFromCents } from '../../utils/currency'
@@ -31,6 +32,7 @@ function ProductListPage() {
     archiveProduct,
     restoreDefaultCatalog,
   } = useCatalog()
+  const { getInventoryRecord, restoreDefaultInventory } = useInventory()
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
   const sortedProducts = useMemo(
@@ -69,6 +71,14 @@ function ProductListPage() {
     if (!result.ok) {
       setActionSuccess('')
       setActionError(result.message)
+      return
+    }
+
+    const inventoryResult = restoreDefaultInventory(result.products)
+
+    if (!inventoryResult.ok) {
+      setActionSuccess('')
+      setActionError(inventoryResult.message)
       return
     }
 
@@ -131,6 +141,7 @@ function ProductListPage() {
                 <th scope="col">Categoria</th>
                 <th scope="col">Venda</th>
                 <th scope="col">Preço</th>
+                <th scope="col">Estoque</th>
                 <th scope="col">Status</th>
                 <th scope="col">Disponível</th>
                 <th scope="col">Destaque</th>
@@ -139,7 +150,16 @@ function ProductListPage() {
               </tr>
             </thead>
             <tbody>
-              {sortedProducts.map((product) => (
+              {sortedProducts.map((product) => {
+                const inventoryRecord = getInventoryRecord(product.id)
+                const inventoryLabel =
+                  inventoryRecord?.trackingMode === 'tracked'
+                    ? `${inventoryRecord.availableQuantity.toLocaleString('pt-BR')} ${
+                        inventoryRecord.stockUnit === 'gram' ? 'g' : 'un.'
+                      }`
+                    : 'Não controlado'
+
+                return (
                 <tr key={product.id}>
                   <td>{product.id}</td>
                   <th scope="row">{product.name}</th>
@@ -148,6 +168,7 @@ function ProductListPage() {
                     {getCategoryNameById(product.categoryId) ||
                       'Categoria desconhecida'}
                   </td>
+                  <td>{inventoryLabel}</td>
                   <td>{SALE_TYPE_LABELS[product.saleType] ?? product.saleType}</td>
                   <td className="admin-price-cell">
                     {formatCurrencyFromCents(
@@ -221,7 +242,8 @@ function ProductListPage() {
                     )}
                   </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         </div>

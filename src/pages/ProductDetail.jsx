@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useCatalog } from '../context/CatalogContext'
 import { useCart } from '../context/CartContext'
+import { useInventory } from '../context/InventoryContext'
 import { getCategoryNameById } from '../data/categories'
 import { BULK_SALE_CONFIG } from '../data/products'
 import { calculateBulkPriceCents } from '../domain/pricing'
@@ -17,6 +18,7 @@ function ProductDetail() {
   const { getProductBySlug } = useCatalog()
   const product = getProductBySlug(slug)
   const { addItem } = useCart()
+  const { getInventoryRecord } = useInventory()
 
   const [selectedWeight, setSelectedWeight] = useState(BULK_SALE_CONFIG.minWeightGrams)
   const [showCustomWeight, setShowCustomWeight] = useState(false)
@@ -66,7 +68,8 @@ function ProductDetail() {
     isBulkProduct && product.pricePolicy.mode === 'per_kg'
   const hasValidUnitPrice =
     product.saleType === 'unit' && product.pricePolicy.mode === 'per_unit'
-  const isPurchasable = isProductPurchasable(product)
+  const inventoryRecord = getInventoryRecord(product.id)
+  const isPurchasable = isProductPurchasable(product, inventoryRecord)
   const categoryName = getCategoryNameById(product.categoryId)
 
   const selectedWeightValue = showCustomWeight
@@ -94,7 +97,7 @@ function ProductDetail() {
   }
 
   const handleAddToCart = () => {
-    if (!isProductPurchasable(product)) {
+    if (!isProductPurchasable(product, inventoryRecord)) {
       return
     }
 

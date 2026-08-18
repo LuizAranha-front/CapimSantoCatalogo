@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../context/CatalogContext'
 import { useCart } from '../context/CartContext'
+import { useInventory } from '../context/InventoryContext'
 import { WHATSAPP_STORE_CONFIG } from '../config/whatsapp'
 import { isProductPurchasable } from '../domain/productAvailability'
 import { buildCartMessage } from '../utils/cartMessage'
@@ -16,6 +17,7 @@ function CartPage() {
     removeItem,
     cartTotalCents,
   } = useCart()
+  const { getInventoryRecord } = useInventory()
   const [orderNote, setOrderNote] = useState('')
 
   const hasPhone = Boolean(
@@ -24,7 +26,10 @@ function CartPage() {
   const hasUnpurchasableItems = cartItems.some((item) => {
     const product = getProductById(item.productId)
 
-    return !isProductPurchasable(product)
+    return !isProductPurchasable(
+      product,
+      getInventoryRecord(item.productId),
+    )
   })
 
   const handleFinalizeWhatsApp = () => {
@@ -79,7 +84,10 @@ function CartPage() {
                 return null
               }
 
-              const isPurchasable = isProductPurchasable(product)
+              const isPurchasable = isProductPurchasable(
+                product,
+                getInventoryRecord(item.productId),
+              )
               const itemSubtotalCents = item.quantity * item.unitPriceCents
 
               return (

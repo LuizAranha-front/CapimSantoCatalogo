@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useCatalog } from '../../context/CatalogContext'
+import { useInventory } from '../../context/InventoryContext'
 import { CATEGORY_DEFS } from '../../data/categories'
 import { createSlug } from '../../utils/createSlug'
 import { formatCurrencyInput } from '../../utils/formatCurrencyInput'
 import { parseCurrencyDigitsToCents } from '../../utils/parseCurrencyDigitsToCents'
 import { parseLines } from '../../utils/parseLines'
+import { parseStockDigits } from '../../utils/parseStockDigits'
 
 function getNextSortOrder(products) {
   const currentMaximum = products.reduce((maximum, product) => {
@@ -24,7 +26,7 @@ const STATUS_LABELS = {
   archived: 'Arquivado',
 }
 
-function createInitialForm(product, suggestedSortOrder) {
+function createInitialForm(product, suggestedSortOrder, inventoryRecord) {
   if (!product) {
     return {
       name: '',
@@ -33,6 +35,8 @@ function createInitialForm(product, suggestedSortOrder) {
       categoryId: '',
       saleType: 'bulk',
       priceCents: 0,
+      stockTrackingEnabled: true,
+      stockQuantity: 0,
       isAvailable: true,
       isFeatured: false,
       sortOrder: String(suggestedSortOrder),
@@ -54,6 +58,11 @@ function createInitialForm(product, suggestedSortOrder) {
     categoryId: product.categoryId,
     saleType: product.saleType,
     priceCents: product.pricePolicy.priceCents,
+    stockTrackingEnabled: inventoryRecord?.trackingMode === 'tracked',
+    stockQuantity:
+      inventoryRecord?.trackingMode === 'tracked'
+        ? inventoryRecord.availableQuantity
+        : 0,
     isAvailable: product.isAvailable,
     isFeatured: product.isFeatured,
     sortOrder: product.sortOrder == null ? '' : String(product.sortOrder),
@@ -117,15 +126,23 @@ function FieldError({ message }) {
 function ProductFormPage() {
   const { id: routeId } = useParams()
   const { products, getProductById, createProduct, updateProduct } = useCatalog()
+  const { getInventoryRecord, setTrackedInventoryForProduct } = useInventory()
   const navigate = useNavigate()
   const isEditMode = routeId !== undefined
   const productId = Number(routeId)
   const hasValidProductId = Number.isSafeInteger(productId)
   const editingProduct =
     isEditMode && hasValidProductId ? getProductById(productId) : undefined
+  const editingInventoryRecord = editingProduct
+    ? getInventoryRecord(editingProduct.id)
+    : undefined
   const suggestedSortOrder = useMemo(() => getNextSortOrder(products), [products])
   const [form, setForm] = useState(() =>
-    createInitialForm(editingProduct, suggestedSortOrder),
+    createInitialForm(
+      editingProduct,
+      suggestedSortOrder,
+      editingInventoryRecord,
+    ),
   )
   const [isSlugManual, setIsSlugManual] = useState(() => {
     return Boolean(
@@ -136,6 +153,7 @@ function ProductFormPage() {
   })
   const [errors, setErrors] = useState({})
   const [priceInputError, setPriceInputError] = useState('')
+  const [stockInputError, setStockInputError] = useState('')
   const isSlugReadOnly = Boolean(
     isEditMode && editingProduct?.status !== 'draft',
   )
@@ -184,6 +202,31 @@ function ProductFormPage() {
     }
   }
 
+  const handleStockChange = (event) => {
+    try {
+      const stockQuantity = parseStockDigits(event.target.value)
+
+      if (stockQuantity === null) {
+        setStockInputError('Informe apenas números inteiros.')
+        return
+      }
+
+      setForm((currentForm) => ({ ...currentForm, stockQuantity }))
+      setErrors((currentErrors) => ({
+        ...currentErrors,
+        stockQuantity: undefined,
+      }))
+      setStockInputError('')
+    } catch (error) {
+      if (error instanceof RangeError) {
+        setStockInputError('Valor muito alto.')
+        return
+      }
+
+      throw error
+    }
+  }
+
   const validateInput = () => {
     const inputErrors = {}
     const name = form.name.trim()
@@ -206,6 +249,9 @@ function ProductFormPage() {
     }
     if (priceCents === null || priceCents <= 0) {
       inputErrors.price = 'Informe um preço válido maior que zero.'
+    }
+    if (form.stockTrackingEnabled && stockInputError) {
+      inputErrors.stockQuantity = stockInputError
     }
     if (
       sku &&
@@ -280,6 +326,18 @@ function ProductFormPage() {
           : { form: result.message },
       )
       return
+    }
+
+    if (form.stockTrackingEnabled) {
+      const inventoryResult = setTrackedInventoryForProduct(
+        result.product,
+        form.stockQuantity,
+      )
+
+      if (!inventoryResult.ok) {
+        setErrors({ form: inventoryResult.message })
+        return
+      }
     }
 
     navigate('/admin/products')
@@ -483,6 +541,46 @@ function ProductFormPage() {
               Destaque
             </label>
           </div>
+        </fieldset>
+
+        <fieldset className="admin-form-section">
+          <legend>Estoque</legend>
+          {isEditMode && !form.stockTrackingEnabled && (
+            <div className="admin-stock-untracked">
+              <p>Controle de estoque ainda não ativado.</p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={form.stockTrackingEnabled}
+                  onChange={(event) =>
+                    updateField('stockTrackingEnabled', event.target.checked)
+                  }
+                />
+                Ativar controle de estoque
+              </label>
+            </div>
+          )}
+
+          {form.stockTrackingEnabled && (
+            <label className="admin-form-field">
+              <span>
+                Estoque disponível ({form.saleType === 'bulk' ? 'g' : 'un.'})
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                value={String(form.stockQuantity)}
+                onChange={handleStockChange}
+                aria-invalid={Boolean(
+                  errors.stockQuantity || stockInputError,
+                )}
+              />
+              <FieldError
+                message={stockInputError || errors.stockQuantity}
+              />
+            </label>
+          )}
         </fieldset>
 
         <fieldset className="admin-form-section">
