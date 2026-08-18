@@ -139,10 +139,18 @@ function CatalogPage() {
           <div className="product-grid">
             {filteredProducts.map((product) => {
               const isPurchasable = isProductPurchasable(product)
-              const firstPriceCents = calculateBulkPriceCents(
-                product.pricePolicy,
-                BULK_SALE_CONFIG.minWeightGrams,
-              )
+              const hasValidBulkPrice =
+                product.saleType === 'bulk' &&
+                product.pricePolicy.mode === 'per_kg'
+              const hasValidUnitPrice =
+                product.saleType === 'unit' &&
+                product.pricePolicy.mode === 'per_unit'
+              const firstPriceCents = hasValidBulkPrice
+                ? calculateBulkPriceCents(
+                    product.pricePolicy,
+                    BULK_SALE_CONFIG.minWeightGrams,
+                  )
+                : null
 
               return (
                 <article
@@ -181,18 +189,32 @@ function CatalogPage() {
                       )}
                     </div>
 
-                    <p className="price-line">
-                      <span className="price-prefix">A partir de</span>{' '}
-                      <span className="price-highlight">
-                        {formatCurrencyFromCents(
-                          firstPriceCents,
-                          product.pricePolicy.currency,
-                        )}
-                      </span>{' '}
-                      <span className="price-unit">
-                        / {BULK_SALE_CONFIG.minWeightGrams} g
-                      </span>
-                    </p>
+                    {hasValidBulkPrice && (
+                      <p className="price-line">
+                        <span className="price-prefix">A partir de</span>{' '}
+                        <span className="price-highlight">
+                          {formatCurrencyFromCents(
+                            firstPriceCents,
+                            product.pricePolicy.currency,
+                          )}
+                        </span>{' '}
+                        <span className="price-unit">
+                          / {BULK_SALE_CONFIG.minWeightGrams} g
+                        </span>
+                      </p>
+                    )}
+
+                    {hasValidUnitPrice && (
+                      <p className="price-line">
+                        <span className="price-highlight">
+                          {formatCurrencyFromCents(
+                            product.pricePolicy.priceCents,
+                            product.pricePolicy.currency,
+                          )}
+                        </span>
+                        <span className="price-unit">/un.</span>
+                      </p>
+                    )}
 
                     <Link to={`/produto/${product.slug}`} className="product-button">
                       Ver produto

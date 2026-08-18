@@ -10,6 +10,7 @@ import {
   isProductPurchasable,
 } from '../domain/productAvailability'
 import { formatCurrencyFromCents } from '../utils/currency'
+import UnitPurchaseControls from '../components/UnitPurchaseControls'
 
 function ProductDetail() {
   const { slug } = useParams()
@@ -24,6 +25,8 @@ function ProductDetail() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [modalProductName, setModalProductName] = useState('')
   const [modalWeight, setModalWeight] = useState(null)
+  const [modalQuantity, setModalQuantity] = useState(null)
+  const [modalSaleType, setModalSaleType] = useState(null)
   const [modalUnitPriceCents, setModalUnitPriceCents] = useState(null)
 
   useEffect(() => {
@@ -59,6 +62,10 @@ function ProductDetail() {
   }
 
   const isBulkProduct = product.saleType === 'bulk'
+  const hasValidBulkPrice =
+    isBulkProduct && product.pricePolicy.mode === 'per_kg'
+  const hasValidUnitPrice =
+    product.saleType === 'unit' && product.pricePolicy.mode === 'per_unit'
   const isPurchasable = isProductPurchasable(product)
   const categoryName = getCategoryNameById(product.categoryId)
 
@@ -72,7 +79,7 @@ function ProductDetail() {
     selectedWeightValue % BULK_SALE_CONFIG.stepGrams === 0
 
   const calculatedPriceCents =
-    isBulkProduct && validCustomWeight
+    hasValidBulkPrice && validCustomWeight
       ? calculateBulkPriceCents(product.pricePolicy, selectedWeightValue)
       : null
 
@@ -128,7 +135,22 @@ function ProductDetail() {
 
       setModalProductName(product.name)
       setModalWeight(weightToAdd)
+      setModalQuantity(1)
+      setModalSaleType('bulk')
       setModalUnitPriceCents(calculatedPriceForWeightCents)
+      setIsModalOpen(true)
+    }
+  }
+
+  const handleAddUnitToCart = (quantity) => {
+    const added = addItem(product.id, { quantity })
+
+    if (added) {
+      setModalProductName(product.name)
+      setModalWeight(null)
+      setModalQuantity(quantity)
+      setModalSaleType('unit')
+      setModalUnitPriceCents(product.pricePolicy.priceCents)
       setIsModalOpen(true)
     }
   }
@@ -257,17 +279,31 @@ function ProductDetail() {
               </div>
             )}
 
-            <div className="price-per-kg">
-              <span>Preço por kg:</span>
-              <strong>
-                {formatCurrencyFromCents(
-                  product.pricePolicy.priceCents,
-                  product.pricePolicy.currency,
-                )}
-              </strong>
-            </div>
+            {hasValidBulkPrice && (
+              <div className="price-per-kg">
+                <span>Preço por kg:</span>
+                <strong>
+                  {formatCurrencyFromCents(
+                    product.pricePolicy.priceCents,
+                    product.pricePolicy.currency,
+                  )}
+                </strong>
+              </div>
+            )}
 
-            {isBulkProduct && (
+            {hasValidUnitPrice && (
+              <div className="price-per-kg">
+                <span>Preço por unidade:</span>
+                <strong>
+                  {formatCurrencyFromCents(
+                    product.pricePolicy.priceCents,
+                    product.pricePolicy.currency,
+                  )}
+                </strong>
+              </div>
+            )}
+
+            {hasValidBulkPrice && (
               <section className="bulk-area">
                 <div className="bulk-header">
                   <h2>Escolha o peso</h2>
@@ -352,17 +388,12 @@ function ProductDetail() {
               </section>
             )}
 
-            {!isBulkProduct && (
-              <div className="add-cart-row">
-                <button
-                  type="button"
-                  className="add-cart-button"
-                  onClick={handleAddToCart}
-                  disabled={!isPurchasable}
-                >
-                  Adicionar ao carrinho
-                </button>
-              </div>
+            {hasValidUnitPrice && (
+              <UnitPurchaseControls
+                product={product}
+                isPurchasable={isPurchasable}
+                onAdd={handleAddUnitToCart}
+              />
             )}
 
             {isModalOpen && (
@@ -394,10 +425,21 @@ function ProductDetail() {
                       <span className="modal-label">Produto</span>
                       <span className="modal-value">{modalProductName}</span>
                     </div>
-                    <div className="modal-detail-row">
-                      <span className="modal-label">Peso selecionado</span>
-                      <span className="modal-value">{modalWeight} g</span>
-                    </div>
+                    {modalSaleType === 'bulk' && (
+                      <div className="modal-detail-row">
+                        <span className="modal-label">Peso selecionado</span>
+                        <span className="modal-value">{modalWeight} g</span>
+                      </div>
+                    )}
+                    {modalSaleType === 'unit' && (
+                      <div className="modal-detail-row">
+                        <span className="modal-label">Quantidade adicionada</span>
+                        <span className="modal-value">
+                          {modalQuantity}{' '}
+                          {modalQuantity === 1 ? 'unidade' : 'unidades'}
+                        </span>
+                      </div>
+                    )}
                     <div className="modal-detail-row">
                       <span className="modal-label">Preço correspondente</span>
                       <span className="modal-value">

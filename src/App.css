@@ -531,6 +531,38 @@
   padding-top: 24px;
 }
 
+.unit-purchase-area {
+  margin-top: 24px;
+  border-top: 1px solid #dce8d4;
+  padding-top: 24px;
+}
+
+.unit-quantity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.unit-quantity-label {
+  color: #244720;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.unit-quantity-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.unit-quantity-value {
+  min-width: 24px;
+  color: #244720;
+  font-weight: 900;
+  text-align: center;
+}
+
 .bulk-header {
   display: flex;
   align-items: center;
@@ -1465,6 +1497,11 @@
 
   .detail-info {
     padding: 20px;
+  }
+
+  .unit-quantity-row {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .cart-content {

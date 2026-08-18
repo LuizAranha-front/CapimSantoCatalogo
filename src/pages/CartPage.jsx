@@ -4,38 +4,8 @@ import { useCatalog } from '../context/CatalogContext'
 import { useCart } from '../context/CartContext'
 import { WHATSAPP_STORE_CONFIG } from '../config/whatsapp'
 import { isProductPurchasable } from '../domain/productAvailability'
+import { buildCartMessage } from '../utils/cartMessage'
 import { formatCurrencyFromCents } from '../utils/currency'
-
-function buildCartMessage(cartItems, products, orderNote, cartTotalCents) {
-  const lines = []
-
-  lines.push('Olá! Gostaria de fazer este pedido na Capim Santo:\n')
-
-  cartItems.forEach((item) => {
-    const product = products.find((candidate) => candidate.id === item.productId)
-
-    if (!product) {
-      return
-    }
-
-    const itemSubtotalCents = item.quantity * item.unitPriceCents
-
-    lines.push(
-      `• ${product.name} — ${item.weightGrams} g`,
-      `Quantidade: ${item.quantity}`,
-      `Subtotal: ${formatCurrencyFromCents(itemSubtotalCents)}`,
-      '',
-    )
-  })
-
-  lines.push(`Total: ${formatCurrencyFromCents(cartTotalCents)}`)
-
-  if (orderNote.trim()) {
-    lines.push('', 'Observação:', orderNote.trim())
-  }
-
-  return lines.join('\n')
-}
 
 function CartPage() {
   const { products, getProductById } = useCatalog()
@@ -119,16 +89,30 @@ function CartPage() {
                 >
                   <div className="cart-product-name">
                     <span className="cart-product-title">{product.name}</span>
-                    <span className="cart-product-weight">{item.weightGrams} g</span>
+                    {item.saleType === 'bulk' && (
+                      <span className="cart-product-weight">
+                        {item.weightGrams} g
+                      </span>
+                    )}
+                    {item.saleType === 'unit' && (
+                      <span className="cart-product-weight">
+                        {item.quantity} un.
+                      </span>
+                    )}
                     {!isPurchasable && (
                       <span className="cart-unavailable-badge">Indisponível</span>
                     )}
                   </div>
 
                   <div className="cart-price-block">
-                    <span className="cart-label">Preço unitário</span>
+                    <span className="cart-label">
+                      {item.saleType === 'unit'
+                        ? 'Preço por unidade'
+                        : 'Preço unitário'}
+                    </span>
                     <span className="cart-value">
                       {formatCurrencyFromCents(item.unitPriceCents)}
+                      {item.saleType === 'unit' ? '/un.' : ''}
                     </span>
                   </div>
 
@@ -143,7 +127,10 @@ function CartPage() {
                       >
                         −
                       </button>
-                      <span className="cart-quantity">{item.quantity}</span>
+                      <span className="cart-quantity">
+                        {item.quantity}
+                        {item.saleType === 'unit' ? ' un.' : ''}
+                      </span>
                       <button
                         type="button"
                         className="quantity-button"
