@@ -1,0 +1,101 @@
+import { useMemo } from 'react'
+import { useCatalog } from '../../context/CatalogContext'
+import { getCategoryNameById } from '../../data/categories'
+import { sortProductsByDisplayOrder } from '../../domain/productCatalog'
+import { formatCurrencyFromCents } from '../../utils/currency'
+
+const SALE_TYPE_LABELS = {
+  bulk: 'A granel',
+  unit: 'Unidade',
+}
+
+const PRICE_UNIT_LABELS = {
+  bulk: '/kg',
+  unit: '/un.',
+}
+
+const STATUS_LABELS = {
+  draft: 'Rascunho',
+  active: 'Ativo',
+  inactive: 'Inativo',
+  archived: 'Arquivado',
+}
+
+function ProductListPage() {
+  const { products } = useCatalog()
+  const sortedProducts = useMemo(
+    () => sortProductsByDisplayOrder(products),
+    [products],
+  )
+
+  return (
+    <main className="admin-products-page">
+      <header className="admin-products-header">
+        <div>
+          <p className="admin-eyebrow">Administração local</p>
+          <h1>Produtos</h1>
+          <p className="admin-local-notice">
+            Ferramenta administrativa local para desenvolvimento e testes. Ainda
+            não possui autenticação.
+          </p>
+        </div>
+
+        <p className="admin-product-count">
+          Produtos cadastrados: <strong>{products.length}</strong>
+        </p>
+      </header>
+
+      <section className="admin-products-panel" aria-labelledby="products-table-title">
+        <h2 id="products-table-title" className="visually-hidden">
+          Lista de produtos cadastrados
+        </h2>
+
+        <div className="admin-table-scroll">
+          <table className="admin-products-table">
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Produto</th>
+                <th scope="col">SKU</th>
+                <th scope="col">Categoria</th>
+                <th scope="col">Venda</th>
+                <th scope="col">Preço</th>
+                <th scope="col">Status</th>
+                <th scope="col">Disponível</th>
+                <th scope="col">Destaque</th>
+                <th scope="col">Ordem</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sortedProducts.map((product) => (
+                <tr key={product.id}>
+                  <td>{product.id}</td>
+                  <th scope="row">{product.name}</th>
+                  <td>{product.sku}</td>
+                  <td>
+                    {getCategoryNameById(product.categoryId) ||
+                      'Categoria desconhecida'}
+                  </td>
+                  <td>{SALE_TYPE_LABELS[product.saleType] ?? product.saleType}</td>
+                  <td className="admin-price-cell">
+                    {formatCurrencyFromCents(
+                      product.pricePolicy.priceCents,
+                      product.pricePolicy.currency,
+                    )}
+                    {PRICE_UNIT_LABELS[product.saleType] ?? ''}
+                  </td>
+                  <td>{STATUS_LABELS[product.status] ?? product.status}</td>
+                  <td>{product.isAvailable ? 'Disponível' : 'Indisponível'}</td>
+                  <td>{product.isFeatured ? 'Sim' : 'Não'}</td>
+                  <td>{product.sortOrder ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  )
+}
+
+export default ProductListPage
