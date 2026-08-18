@@ -9,6 +9,7 @@ import { useCatalog } from './context/CatalogContext'
 import { CatalogProvider } from './context/CatalogProvider'
 import { useCart } from './context/CartContext'
 import { CartProvider } from './context/CartProvider'
+import { InventoryProvider } from './context/InventoryProvider'
 import { CATEGORY_DEFS, getCategoryNameById } from './data/categories'
 import { BULK_SALE_CONFIG } from './data/products'
 import { calculateBulkPriceCents } from './domain/pricing'
@@ -239,16 +240,18 @@ function CatalogPage() {
 function App() {
   return (
     <CatalogProvider>
-      <CartProvider>
-        <Routes>
-          <Route path="/" element={<CatalogPage />} />
-          <Route path="/produto/:slug" element={<ProductDetail />} />
-          <Route path="/carrinho" element={<CartPage />} />
-          <Route path="/admin/products" element={<ProductListPage />} />
-          <Route path="/admin/products/new" element={<ProductFormPage />} />
-          <Route path="/admin/products/:id" element={<ProductFormPage />} />
-        </Routes>
-      </CartProvider>
+      <InventoryProvider>
+        <CartProvider>
+          <Routes>
+            <Route path="/" element={<CatalogPage />} />
+            <Route path="/produto/:slug" element={<ProductDetail />} />
+            <Route path="/carrinho" element={<CartPage />} />
+            <Route path="/admin/products" element={<ProductListPage />} />
+            <Route path="/admin/products/new" element={<ProductFormPage />} />
+            <Route path="/admin/products/:id" element={<ProductFormPage />} />
+          </Routes>
+        </CartProvider>
+      </InventoryProvider>
     </CatalogProvider>
   )
 }
