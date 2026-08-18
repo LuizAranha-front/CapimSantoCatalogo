@@ -118,7 +118,7 @@ function ProductDetail() {
       return
     }
 
-    const added = addItem(product.id, weightToAdd)
+    const added = addItem(product.id, { weightGrams: weightToAdd })
 
     if (added) {
       const calculatedPriceForWeightCents = calculateBulkPriceCents(

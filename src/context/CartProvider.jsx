@@ -1,7 +1,9 @@
 import { useEffect, useReducer } from 'react'
-import { BULK_SALE_CONFIG } from '../data/products'
+import {
+  addCartItem,
+  createCartItemFromSelection,
+} from '../domain/cartSelection'
 import { isProductPurchasable } from '../domain/productAvailability'
-import { calculateBulkPriceCents } from '../domain/pricing'
 import {
   readStoredCartItems,
   reconcileCartItems,
@@ -13,34 +15,7 @@ import { CartContext } from './CartContext'
 function cartReducer(state, action) {
   switch (action.type) {
     case 'ADD_ITEM': {
-      const { productId, weightGrams, unitPriceCents } = action.payload
-      const itemKey = `${productId}:${weightGrams}`
-
-      const existingItem = state.find((item) => item.itemKey === itemKey)
-
-      if (existingItem) {
-        return state.map((item) => {
-          if (item.itemKey !== itemKey) {
-            return item
-          }
-
-          return {
-            ...item,
-            quantity: item.quantity + 1,
-          }
-        })
-      }
-
-      return [
-        ...state,
-        {
-          itemKey,
-          productId,
-          weightGrams,
-          quantity: 1,
-          unitPriceCents,
-        },
-      ]
+      return addCartItem(state, action.payload.item)
     }
 
     case 'INCREASE_QUANTITY': {
@@ -112,32 +87,24 @@ export function CartProvider({ children }) {
     saveCartItems(cartItems)
   }, [cartItems])
 
-  const addItem = (productId, weightGrams) => {
-    const hasValidWeight =
-      Number.isFinite(weightGrams) &&
-      Number.isInteger(weightGrams) &&
-      weightGrams >= BULK_SALE_CONFIG.minWeightGrams &&
-      weightGrams % BULK_SALE_CONFIG.stepGrams === 0
-
-    if (!hasValidWeight) {
-      return false
-    }
-
+  const addItem = (productId, selection) => {
     const product = getProductById(productId)
 
     if (!isProductPurchasable(product)) {
       return false
     }
 
-    const unitPriceCents = calculateBulkPriceCents(product.pricePolicy, weightGrams)
+    let item
+
+    try {
+      item = createCartItemFromSelection(product, selection)
+    } catch {
+      return false
+    }
 
     dispatch({
       type: 'ADD_ITEM',
-      payload: {
-        productId,
-        weightGrams,
-        unitPriceCents,
-      },
+      payload: { item },
     })
 
     return true

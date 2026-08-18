@@ -24,3 +24,30 @@ export function calculateBulkPriceCents(pricePolicy, weightGrams) {
 
   return roundedPriceCents
 }
+
+export function getSelectionPriceCents(product, selection) {
+  if (!product || typeof product !== 'object') {
+    throw new TypeError('product must be an object')
+  }
+
+  if (product.saleType === 'bulk') {
+    return calculateBulkPriceCents(product.pricePolicy, selection?.weightGrams)
+  }
+
+  if (product.saleType === 'unit') {
+    if (product.pricePolicy?.mode !== 'per_unit') {
+      throw new RangeError('pricePolicy.mode must be per_unit')
+    }
+
+    if (
+      !Number.isSafeInteger(product.pricePolicy.priceCents) ||
+      product.pricePolicy.priceCents < 0
+    ) {
+      throw new RangeError('pricePolicy.priceCents must be a non-negative safe integer')
+    }
+
+    return product.pricePolicy.priceCents
+  }
+
+  throw new RangeError('product.saleType must be bulk or unit')
+}

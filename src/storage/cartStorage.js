@@ -1,27 +1,16 @@
-import { BULK_SALE_CONFIG } from '../data/products.js'
-import { calculateBulkPriceCents } from '../domain/pricing.js'
+import {
+  createCartItemFromSelection,
+  isValidBulkWeight,
+} from '../domain/cartSelection.js'
 
 export const CART_STORAGE_KEY = 'capimSantoCart'
-
-function isValidWeight(weightGrams) {
-  return (
-    Number.isFinite(weightGrams) &&
-    Number.isInteger(weightGrams) &&
-    weightGrams >= BULK_SALE_CONFIG.minWeightGrams &&
-    weightGrams % BULK_SALE_CONFIG.stepGrams === 0
-  )
-}
 
 function normalizeStoredItem(entry, products) {
   if (!entry || typeof entry !== 'object') {
     return null
   }
 
-  const { productId, weightGrams, quantity } = entry
-
-  if (!isValidWeight(weightGrams)) {
-    return null
-  }
+  const { productId, quantity } = entry
 
   if (!Number.isInteger(quantity) || quantity < 1) {
     return null
@@ -33,15 +22,34 @@ function normalizeStoredItem(entry, products) {
     return null
   }
 
-  const unitPriceCents = calculateBulkPriceCents(product.pricePolicy, weightGrams)
+  const persistedSaleType = entry.saleType
+  const isLegacyBulk = persistedSaleType === undefined && isValidBulkWeight(entry.weightGrams)
+  const saleType = isLegacyBulk ? 'bulk' : persistedSaleType
 
-  return {
-    itemKey: `${productId}:${weightGrams}`,
-    productId,
-    weightGrams,
-    quantity,
-    unitPriceCents,
+  if (saleType !== product.saleType) {
+    return null
   }
+
+  try {
+    if (saleType === 'bulk') {
+      const item = createCartItemFromSelection(product, {
+        weightGrams: entry.weightGrams,
+      })
+
+      return {
+        ...item,
+        quantity,
+      }
+    }
+
+    if (saleType === 'unit' && !Object.hasOwn(entry, 'weightGrams')) {
+      return createCartItemFromSelection(product, { quantity })
+    }
+  } catch {
+    return null
+  }
+
+  return null
 }
 
 export function reconcileCartItems(cartItems, products) {
@@ -57,7 +65,10 @@ export function reconcileCartItems(cartItems, products) {
       return (
         item.itemKey !== currentItem.itemKey ||
         item.productId !== currentItem.productId ||
+        item.saleType !== currentItem.saleType ||
         item.weightGrams !== currentItem.weightGrams ||
+        Object.hasOwn(item, 'weightGrams') !==
+          Object.hasOwn(currentItem, 'weightGrams') ||
         item.quantity !== currentItem.quantity ||
         item.unitPriceCents !== currentItem.unitPriceCents
       )
@@ -99,11 +110,22 @@ export function saveCartItems(cartItems) {
     return
   }
 
-  const persistedCart = cartItems.map(({ productId, weightGrams, quantity }) => ({
-    productId,
-    weightGrams,
-    quantity,
-  }))
+  const persistedCart = cartItems.map((item) => {
+    if (item.saleType === 'bulk') {
+      return {
+        productId: item.productId,
+        saleType: 'bulk',
+        weightGrams: item.weightGrams,
+        quantity: item.quantity,
+      }
+    }
+
+    return {
+      productId: item.productId,
+      saleType: 'unit',
+      quantity: item.quantity,
+    }
+  })
 
   try {
     window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(persistedCart))
