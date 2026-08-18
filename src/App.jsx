@@ -11,7 +11,6 @@ import { useCart } from './context/CartContext'
 import { CartProvider } from './context/CartProvider'
 import { InventoryProvider } from './context/InventoryProvider'
 import { useInventory } from './context/InventoryContext'
-import { CATEGORY_DEFS, getCategoryNameById } from './data/categories'
 import { BULK_SALE_CONFIG } from './data/products'
 import { calculateBulkPriceCents } from './domain/pricing'
 import {
@@ -32,7 +31,7 @@ function normalizeText(value = '') {
 }
 
 function CatalogPage() {
-  const { products } = useCatalog()
+  const { products, categories, getCategoryNameById } = useCatalog()
   const { getInventoryRecord } = useInventory()
   const { cartTotalQuantity } = useCart()
   const [searchTerm, setSearchTerm] = useState('')
@@ -40,8 +39,8 @@ function CatalogPage() {
 
   const normalizedSearchTerm = normalizeText(searchTerm)
   const publicCatalogCategories = useMemo(
-    () => getPublicCatalogCategories(CATEGORY_DEFS, products),
-    [products],
+    () => getPublicCatalogCategories(categories, products),
+    [categories, products],
   )
 
   useEffect(() => {

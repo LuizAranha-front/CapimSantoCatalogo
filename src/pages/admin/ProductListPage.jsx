@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../../context/CatalogContext'
 import { useInventory } from '../../context/InventoryContext'
-import { getCategoryNameById } from '../../data/categories'
 import { sortProductsByDisplayOrder } from '../../domain/productCatalog'
 import { formatCurrencyFromCents } from '../../utils/currency'
 
@@ -26,6 +25,7 @@ const STATUS_LABELS = {
 function ProductListPage() {
   const {
     products,
+    getCategoryNameById,
     publishProduct,
     deactivateProduct,
     reactivateProduct,

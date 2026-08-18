@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useState } from 'react'
-import { CATEGORY_DEFS } from '../data/categories'
 import {
   PRODUCT_LIFECYCLE_ACTIONS,
   transitionProductLifecycle,
@@ -8,28 +7,30 @@ import { getProductPublicationProblems } from '../domain/productPublication'
 import { getPriceModeForSaleType } from '../domain/productSaleType'
 import { validateCatalogData } from '../domain/productValidation'
 import {
-  getProducts,
-  resetProducts,
-  saveProducts,
-} from '../repositories/localProductRepository'
+  getCatalog,
+  resetCatalog,
+  saveCatalog,
+} from '../repositories/localCatalogRepository'
 import { CatalogContext } from './CatalogContext'
 
 function initializeCatalog() {
   try {
     return {
-      products: getProducts(),
+      ...getCatalog(),
       error: null,
     }
   } catch (error) {
     return {
       products: [],
+      categories: [],
       error,
     }
   }
 }
 
 export function CatalogProvider({ children }) {
-  const [{ products, error }, setCatalogState] = useState(initializeCatalog)
+  const [{ products, categories, error }, setCatalogState] =
+    useState(initializeCatalog)
 
   const getProductById = useCallback(
     (productId) => products.find((product) => product.id === productId),
@@ -39,6 +40,17 @@ export function CatalogProvider({ children }) {
   const getProductBySlug = useCallback(
     (slug) => products.find((product) => product.slug === slug),
     [products],
+  )
+
+  const getCategoryById = useCallback(
+    (categoryId) =>
+      categories.find((category) => category.id === categoryId),
+    [categories],
+  )
+
+  const getCategoryNameById = useCallback(
+    (categoryId) => getCategoryById(categoryId)?.name ?? '',
+    [getCategoryById],
   )
 
   const createProduct = useCallback(
@@ -100,7 +112,7 @@ export function CatalogProvider({ children }) {
       const candidateProducts = [...products, newProduct]
       const validation = validateCatalogData({
         products: candidateProducts,
-        categories: CATEGORY_DEFS,
+        categories,
       })
 
       if (!validation.isValid) {
@@ -112,8 +124,11 @@ export function CatalogProvider({ children }) {
       }
 
       try {
-        const persistedProducts = saveProducts(candidateProducts)
-        setCatalogState({ products: persistedProducts, error: null })
+        const persistedCatalog = saveCatalog({
+          products: candidateProducts,
+          categories,
+        })
+        setCatalogState({ ...persistedCatalog, error: null })
 
         return { ok: true, product: newProduct }
       } catch {
@@ -124,7 +139,7 @@ export function CatalogProvider({ children }) {
         }
       }
     },
-    [products],
+    [categories, products],
   )
 
   const updateProduct = useCallback(
@@ -181,7 +196,7 @@ export function CatalogProvider({ children }) {
       )
       const validation = validateCatalogData({
         products: candidateProducts,
-        categories: CATEGORY_DEFS,
+        categories,
       })
 
       if (!validation.isValid) {
@@ -193,8 +208,11 @@ export function CatalogProvider({ children }) {
       }
 
       try {
-        const persistedProducts = saveProducts(candidateProducts)
-        setCatalogState({ products: persistedProducts, error: null })
+        const persistedCatalog = saveCatalog({
+          products: candidateProducts,
+          categories,
+        })
+        setCatalogState({ ...persistedCatalog, error: null })
 
         return { ok: true, product: updatedProduct }
       } catch {
@@ -205,7 +223,7 @@ export function CatalogProvider({ children }) {
         }
       }
     },
-    [products],
+    [categories, products],
   )
 
   const changeProductLifecycle = useCallback(
@@ -250,7 +268,7 @@ export function CatalogProvider({ children }) {
       )
       const validation = validateCatalogData({
         products: candidateProducts,
-        categories: CATEGORY_DEFS,
+        categories,
       })
 
       if (!validation.isValid) {
@@ -263,8 +281,11 @@ export function CatalogProvider({ children }) {
       }
 
       try {
-        const persistedProducts = saveProducts(candidateProducts)
-        setCatalogState({ products: persistedProducts, error: null })
+        const persistedCatalog = saveCatalog({
+          products: candidateProducts,
+          categories,
+        })
+        setCatalogState({ ...persistedCatalog, error: null })
 
         return { ok: true, product: transition.product }
       } catch {
@@ -275,7 +296,7 @@ export function CatalogProvider({ children }) {
         }
       }
     },
-    [products],
+    [categories, products],
   )
 
   const publishProduct = useCallback(
@@ -304,10 +325,10 @@ export function CatalogProvider({ children }) {
 
   const restoreDefaultCatalog = useCallback(() => {
     try {
-      const restoredProducts = resetProducts()
-      setCatalogState({ products: restoredProducts, error: null })
+      const restoredCatalog = resetCatalog()
+      setCatalogState({ ...restoredCatalog, error: null })
 
-      return { ok: true, products: restoredProducts }
+      return { ok: true, ...restoredCatalog }
     } catch {
       return {
         ok: false,
@@ -320,8 +341,11 @@ export function CatalogProvider({ children }) {
   const value = useMemo(
     () => ({
       products,
+      categories,
       getProductById,
       getProductBySlug,
+      getCategoryById,
+      getCategoryNameById,
       createProduct,
       updateProduct,
       publishProduct,
@@ -332,8 +356,11 @@ export function CatalogProvider({ children }) {
     }),
     [
       products,
+      categories,
       getProductById,
       getProductBySlug,
+      getCategoryById,
+      getCategoryNameById,
       createProduct,
       updateProduct,
       publishProduct,

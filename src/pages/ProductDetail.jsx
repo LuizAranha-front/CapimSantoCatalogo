@@ -3,7 +3,6 @@ import { Link, useParams } from 'react-router-dom'
 import { useCatalog } from '../context/CatalogContext'
 import { useCart } from '../context/CartContext'
 import { useInventory } from '../context/InventoryContext'
-import { getCategoryNameById } from '../data/categories'
 import { BULK_SALE_CONFIG } from '../data/products'
 import { calculateBulkPriceCents } from '../domain/pricing'
 import { canAddCartSelection } from '../domain/cartInventory'
@@ -16,7 +15,7 @@ import UnitPurchaseControls from '../components/UnitPurchaseControls'
 
 function ProductDetail() {
   const { slug } = useParams()
-  const { getProductBySlug } = useCatalog()
+  const { getProductBySlug, getCategoryNameById } = useCatalog()
   const product = getProductBySlug(slug)
   const {
     addItem,

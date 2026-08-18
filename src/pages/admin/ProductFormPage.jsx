@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useCatalog } from '../../context/CatalogContext'
 import { useInventory } from '../../context/InventoryContext'
-import { CATEGORY_DEFS } from '../../data/categories'
 import { createSlug } from '../../utils/createSlug'
 import { formatCurrencyInput } from '../../utils/formatCurrencyInput'
 import { parseCurrencyDigitsToCents } from '../../utils/parseCurrencyDigitsToCents'
@@ -125,7 +124,13 @@ function FieldError({ message }) {
 
 function ProductFormPage() {
   const { id: routeId } = useParams()
-  const { products, getProductById, createProduct, updateProduct } = useCatalog()
+  const {
+    products,
+    categories,
+    getProductById,
+    createProduct,
+    updateProduct,
+  } = useCatalog()
   const { getInventoryRecord, setTrackedInventoryForProduct } = useInventory()
   const navigate = useNavigate()
   const isEditMode = routeId !== undefined
@@ -233,7 +238,7 @@ function ProductFormPage() {
     const sku = form.sku.trim()
     const slug = form.slug.trim()
     const priceCents = form.priceCents
-    const categoryExists = CATEGORY_DEFS.some(
+    const categoryExists = categories.some(
       (category) => category.id === form.categoryId,
     )
     const hasValidSaleType = ['bulk', 'unit'].includes(form.saleType)
@@ -434,7 +439,7 @@ function ProductFormPage() {
               aria-invalid={Boolean(errors.categoryId)}
             >
               <option value="">Selecione uma categoria</option>
-              {CATEGORY_DEFS.map((category) => (
+              {categories.map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.name}
                 </option>
