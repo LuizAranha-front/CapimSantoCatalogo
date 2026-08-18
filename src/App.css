@@ -1202,6 +1202,17 @@
   white-space: nowrap;
 }
 
+.admin-edit-link {
+  display: inline-flex;
+  padding: 7px 11px;
+  border: 1px solid #bfd1bd;
+  border-radius: 8px;
+  color: #415f3b;
+  font-size: 0.74rem;
+  font-weight: 900;
+  text-decoration: none;
+}
+
 .admin-form-header {
   margin-bottom: 24px;
 }
@@ -1210,6 +1221,21 @@
   margin: 4px 0 8px;
   color: #244720;
   font-size: clamp(1.8rem, 4vw, 2.7rem);
+}
+
+.admin-product-not-found {
+  max-width: 640px;
+  margin: 40px auto;
+  padding: 32px;
+  border: 1px solid #d9e6d6;
+  border-radius: 16px;
+  background: #fff;
+  text-align: center;
+}
+
+.admin-product-not-found h1 {
+  margin: 0 0 20px;
+  color: #244720;
 }
 
 .admin-product-form {

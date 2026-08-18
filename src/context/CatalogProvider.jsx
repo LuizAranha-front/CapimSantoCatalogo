@@ -102,9 +102,102 @@ export function CatalogProvider({ children }) {
     [products],
   )
 
+  const updateProduct = useCallback(
+    (productId, changes) => {
+      const existingProduct = products.find(
+        (product) => product.id === productId,
+      )
+
+      if (!existingProduct) {
+        return {
+          ok: false,
+          type: 'not_found',
+          message: 'Produto não encontrado.',
+        }
+      }
+
+      const updatedProduct = {
+        ...existingProduct,
+        name: changes.name,
+        slug:
+          existingProduct.status === 'draft'
+            ? changes.slug
+            : existingProduct.slug,
+        categoryId: changes.categoryId,
+        isAvailable: changes.isAvailable,
+        isFeatured: changes.isFeatured,
+        pricePolicy: {
+          ...existingProduct.pricePolicy,
+          priceCents: changes.priceCents,
+        },
+        imagePrimary: changes.imagePrimary,
+        shortDescription: changes.shortDescription,
+        description: changes.description,
+        usageSuggestion: changes.usageSuggestion,
+        properties: changes.properties,
+        cautions: changes.cautions,
+        sortOrder: changes.sortOrder,
+      }
+
+      if (changes.ingredients.length > 0) {
+        updatedProduct.ingredients = changes.ingredients
+      } else {
+        delete updatedProduct.ingredients
+      }
+
+      if (changes.glutenStatement) {
+        updatedProduct.glutenStatement = changes.glutenStatement
+      } else {
+        delete updatedProduct.glutenStatement
+      }
+
+      const candidateProducts = products.map((product) =>
+        product.id === productId ? updatedProduct : product,
+      )
+      const validation = validateCatalogData({
+        products: candidateProducts,
+        categories: CATEGORY_DEFS,
+      })
+
+      if (!validation.isValid) {
+        return {
+          ok: false,
+          type: 'validation',
+          errors: validation.errors,
+        }
+      }
+
+      try {
+        const persistedProducts = saveProducts(candidateProducts)
+        setCatalogState({ products: persistedProducts, error: null })
+
+        return { ok: true, product: updatedProduct }
+      } catch {
+        return {
+          ok: false,
+          type: 'persistence',
+          message: 'Não foi possível salvar as alterações. Tente novamente.',
+        }
+      }
+    },
+    [products],
+  )
+
   const value = useMemo(
-    () => ({ products, getProductById, getProductBySlug, createProduct }),
-    [products, getProductById, getProductBySlug, createProduct],
+    () => ({
+      products,
+      getProductById,
+      getProductBySlug,
+      createProduct,
+      updateProduct,
+    }),
+    [
+      products,
+      getProductById,
+      getProductBySlug,
+      createProduct,
+      updateProduct,
+    ],
   )
 
   if (error) {

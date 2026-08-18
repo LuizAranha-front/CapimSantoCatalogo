@@ -224,6 +224,7 @@ function App() {
           <Route path="/carrinho" element={<CartPage />} />
           <Route path="/admin/products" element={<ProductListPage />} />
           <Route path="/admin/products/new" element={<ProductFormPage />} />
+          <Route path="/admin/products/:id" element={<ProductFormPage />} />
         </Routes>
       </CartProvider>
     </CatalogProvider>

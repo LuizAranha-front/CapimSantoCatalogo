@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useCatalog } from '../../context/CatalogContext'
 import { CATEGORY_DEFS } from '../../data/categories'
 import { createSlug } from '../../utils/createSlug'
+import { formatCurrencyInput } from '../../utils/formatCurrencyInput'
 import { parseCurrencyInput } from '../../utils/parseCurrencyInput'
 import { parseLines } from '../../utils/parseLines'
 
@@ -14,6 +15,55 @@ function getNextSortOrder(products) {
   }, 0)
 
   return (Math.floor(currentMaximum / 10) + 1) * 10
+}
+
+const STATUS_LABELS = {
+  draft: 'Rascunho',
+  active: 'Ativo',
+  inactive: 'Inativo',
+  archived: 'Arquivado',
+}
+
+function createInitialForm(product, suggestedSortOrder) {
+  if (!product) {
+    return {
+      name: '',
+      sku: '',
+      slug: '',
+      categoryId: '',
+      price: '',
+      isAvailable: true,
+      isFeatured: false,
+      sortOrder: String(suggestedSortOrder),
+      shortDescription: '',
+      description: '',
+      usageSuggestion: '',
+      properties: '',
+      cautions: '',
+      ingredients: '',
+      glutenStatement: '',
+      imagePrimary: '',
+    }
+  }
+
+  return {
+    name: product.name,
+    sku: product.sku,
+    slug: product.slug,
+    categoryId: product.categoryId,
+    price: formatCurrencyInput(product.pricePolicy.priceCents),
+    isAvailable: product.isAvailable,
+    isFeatured: product.isFeatured,
+    sortOrder: product.sortOrder == null ? '' : String(product.sortOrder),
+    shortDescription: product.shortDescription ?? '',
+    description: product.description ?? '',
+    usageSuggestion: product.usageSuggestion ?? '',
+    properties: product.properties.join('\n'),
+    cautions: (product.cautions ?? []).join('\n'),
+    ingredients: (product.ingredients ?? []).join('\n'),
+    glutenStatement: product.glutenStatement ?? '',
+    imagePrimary: product.imagePrimary ?? '',
+  }
 }
 
 function normalizeComparableText(value) {
@@ -59,29 +109,29 @@ function FieldError({ message }) {
 }
 
 function ProductFormPage() {
-  const { products, createProduct } = useCatalog()
+  const { id: routeId } = useParams()
+  const { products, getProductById, createProduct, updateProduct } = useCatalog()
   const navigate = useNavigate()
+  const isEditMode = routeId !== undefined
+  const productId = Number(routeId)
+  const hasValidProductId = Number.isSafeInteger(productId)
+  const editingProduct =
+    isEditMode && hasValidProductId ? getProductById(productId) : undefined
   const suggestedSortOrder = useMemo(() => getNextSortOrder(products), [products])
-  const [form, setForm] = useState({
-    name: '',
-    sku: '',
-    slug: '',
-    categoryId: '',
-    price: '',
-    isAvailable: true,
-    isFeatured: false,
-    sortOrder: String(suggestedSortOrder),
-    shortDescription: '',
-    description: '',
-    usageSuggestion: '',
-    properties: '',
-    cautions: '',
-    ingredients: '',
-    glutenStatement: '',
-    imagePrimary: '',
+  const [form, setForm] = useState(() =>
+    createInitialForm(editingProduct, suggestedSortOrder),
+  )
+  const [isSlugManual, setIsSlugManual] = useState(() => {
+    return Boolean(
+      editingProduct &&
+        (editingProduct.status !== 'draft' ||
+          editingProduct.slug !== createSlug(editingProduct.name)),
+    )
   })
-  const [isSlugManual, setIsSlugManual] = useState(false)
   const [errors, setErrors] = useState({})
+  const isSlugReadOnly = Boolean(
+    isEditMode && editingProduct?.status !== 'draft',
+  )
 
   const updateField = (field, value) => {
     setForm((currentForm) => ({ ...currentForm, [field]: value }))
@@ -125,7 +175,9 @@ function ProductFormPage() {
     if (
       sku &&
       products.some(
-        (product) => normalizeComparableText(product.sku) === normalizedSku,
+        (product) =>
+          product.id !== editingProduct?.id &&
+          normalizeComparableText(product.sku) === normalizedSku,
       )
     ) {
       inputErrors.sku = 'Este SKU já está em uso.'
@@ -133,7 +185,9 @@ function ProductFormPage() {
     if (
       slug &&
       products.some(
-        (product) => normalizeComparableText(product.slug) === normalizedSlug,
+        (product) =>
+          product.id !== editingProduct?.id &&
+          normalizeComparableText(product.slug) === normalizedSlug,
       )
     ) {
       inputErrors.slug = 'Este slug já está em uso.'
@@ -161,7 +215,7 @@ function ProductFormPage() {
     }
 
     const glutenStatement = form.glutenStatement.trim()
-    const result = createProduct({
+    const normalizedValues = {
       name: inputValidation.values.name,
       sku: inputValidation.values.sku,
       slug: inputValidation.values.slug,
@@ -178,7 +232,10 @@ function ProductFormPage() {
       ingredients: parseLines(form.ingredients),
       glutenStatement,
       imagePrimary: form.imagePrimary.trim(),
-    })
+    }
+    const result = isEditMode
+      ? updateProduct(productId, normalizedValues)
+      : createProduct(normalizedValues)
 
     if (!result.ok) {
       setErrors(
@@ -192,15 +249,29 @@ function ProductFormPage() {
     navigate('/admin/products')
   }
 
+  if (isEditMode && !editingProduct) {
+    return (
+      <main className="admin-products-page">
+        <section className="admin-product-not-found">
+          <h1>Produto não encontrado.</h1>
+          <Link className="admin-secondary-button" to="/admin/products">
+            Voltar para produtos
+          </Link>
+        </section>
+      </main>
+    )
+  }
+
   return (
     <main className="admin-products-page">
       <header className="admin-form-header">
         <div>
           <p className="admin-eyebrow">Administração local</p>
-          <h1>Novo produto</h1>
+          <h1>{isEditMode ? 'Editar produto' : 'Novo produto'}</h1>
           <p className="admin-local-notice">
-            O produto será salvo como rascunho e não aparecerá no catálogo
-            público.
+            {isEditMode
+              ? 'As alterações preservam o status e os identificadores técnicos atuais.'
+              : 'O produto será salvo como rascunho e não aparecerá no catálogo público.'}
           </p>
         </div>
       </header>
@@ -215,6 +286,12 @@ function ProductFormPage() {
         <fieldset className="admin-form-section">
           <legend>Identidade</legend>
           <div className="admin-form-grid">
+            {isEditMode && (
+              <label className="admin-form-field">
+                <span>ID</span>
+                <input type="text" value={editingProduct.id} readOnly />
+              </label>
+            )}
             <label className="admin-form-field admin-form-field-wide">
               <span>Nome</span>
               <input
@@ -232,6 +309,7 @@ function ProductFormPage() {
                 value={form.sku}
                 onChange={(event) => updateField('sku', event.target.value)}
                 aria-invalid={Boolean(errors.sku)}
+                readOnly={isEditMode}
               />
               <FieldError message={errors.sku} />
             </label>
@@ -245,6 +323,7 @@ function ProductFormPage() {
                   updateField('slug', event.target.value)
                 }}
                 aria-invalid={Boolean(errors.slug)}
+                readOnly={isSlugReadOnly}
               />
               <FieldError message={errors.slug} />
             </label>
@@ -276,7 +355,13 @@ function ProductFormPage() {
           <div className="admin-form-grid">
             <label className="admin-form-field">
               <span>Tipo de venda</span>
-              <input type="text" value="A granel" readOnly />
+              <input
+                type="text"
+                value={
+                  editingProduct?.saleType === 'unit' ? 'Unidade' : 'A granel'
+                }
+                readOnly
+              />
             </label>
             <label className="admin-form-field">
               <span>Preço por kg</span>
@@ -298,7 +383,16 @@ function ProductFormPage() {
           <div className="admin-form-grid">
             <label className="admin-form-field">
               <span>Status</span>
-              <input type="text" value="Rascunho" readOnly />
+              <input
+                type="text"
+                value={
+                  editingProduct
+                    ? (STATUS_LABELS[editingProduct.status] ??
+                      editingProduct.status)
+                    : 'Rascunho'
+                }
+                readOnly
+              />
             </label>
             <label className="admin-form-field">
               <span>Ordem</span>
@@ -423,7 +517,7 @@ function ProductFormPage() {
             Cancelar
           </Link>
           <button className="admin-primary-button" type="submit">
-            Salvar rascunho
+            {isEditMode ? 'Salvar alterações' : 'Salvar rascunho'}
           </button>
         </div>
       </form>

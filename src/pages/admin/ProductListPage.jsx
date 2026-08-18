@@ -70,6 +70,7 @@ function ProductListPage() {
                 <th scope="col">Disponível</th>
                 <th scope="col">Destaque</th>
                 <th scope="col">Ordem</th>
+                <th scope="col">Ação</th>
               </tr>
             </thead>
             <tbody>
@@ -94,6 +95,14 @@ function ProductListPage() {
                   <td>{product.isAvailable ? 'Disponível' : 'Indisponível'}</td>
                   <td>{product.isFeatured ? 'Sim' : 'Não'}</td>
                   <td>{product.sortOrder ?? '—'}</td>
+                  <td>
+                    <Link
+                      className="admin-edit-link"
+                      to={`/admin/products/${product.id}`}
+                    >
+                      Editar
+                    </Link>
+                  </td>
                 </tr>
               ))}
             </tbody>
