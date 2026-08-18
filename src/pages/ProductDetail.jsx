@@ -214,6 +214,25 @@ function ProductDetail() {
               <p>{product.usageSuggestion}</p>
             </div>
 
+            {Array.isArray(product.ingredients) &&
+              product.ingredients.length > 0 && (
+                <div className="detail-section">
+                  <h2>Ingredientes</h2>
+                  <p>
+                    {product.ingredients.join(', ')}
+                    {/[.!?]$/.test(product.ingredients.at(-1)) ? '' : '.'}
+                  </p>
+                </div>
+              )}
+
+            {typeof product.glutenStatement === 'string' &&
+              product.glutenStatement.trim().length > 0 && (
+                <div className="detail-section">
+                  <h2>Informação sobre glúten</h2>
+                  <p>{product.glutenStatement}</p>
+                </div>
+              )}
+
             {product.properties.length > 0 && (
               <div className="detail-section">
                 <h2>Benefícios e propriedades</h2>

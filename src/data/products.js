@@ -109,7 +109,7 @@ const productDefinitions = [
     id: 4,
     sku: 'MIL-001',
     slug: 'milho-torrado-com-mostarda-e-mel',
-    name: 'Milho Torrado com Mostarda e Mel',
+    name: 'Milho Torrado Sabor Mostarda e Mel',
     categoryId: 'petiscos-e-snacks',
     status: 'draft',
     isAvailable: true,
@@ -125,15 +125,15 @@ const productDefinitions = [
     imagePrimary:
       '/images/products/milho-torrado-com-mostarda-e-mel-01.webp',
     shortDescription:
-      'Milho torrado crocante com sabor de mostarda e mel.',
+      'Milho torrado e crocante, sabor mostarda e mel.',
     description:
-      'Milho torrado crocante com sabor de mostarda e mel. Produto indicado para consumo como petisco ou aperitivo.',
+      'Milho torrado e crocante, sabor mostarda e mel, ideal para consumir como petisco ou aperitivo.',
     usageSuggestion:
-      'Consumir puro como petisco. Servir como aperitivo. Combinar com castanhas e frutas secas em mixes. Utilizar para acrescentar crocância a saladas e tábuas de petiscos.',
+      'Consumir puro como petisco ou servir como aperitivo. Também pode ser utilizado em mixes de petiscos ou para acrescentar crocância a saladas e outras preparações.',
+    ingredients: ['Milho', 'Óleo vegetal', 'Açúcar', 'Mostarda', 'Mel'],
+    glutenStatement: 'Pode conter glúten.',
     properties: [],
-    cautions: [
-      'Por ser um petisco temperado, recomenda-se consumo moderado.',
-    ],
+    cautions: ['Consumir com moderação.'],
     sortOrder: 40,
   },
 ]

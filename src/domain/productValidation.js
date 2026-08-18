@@ -170,18 +170,44 @@ function validateStringArray(value, field, path, errors, optional = false) {
   }
 
   value.forEach((entry, index) => {
-    if (typeof entry !== 'string') {
+    const isInvalidEntry =
+      field === 'ingredients'
+        ? !isNonEmptyString(entry)
+        : typeof entry !== 'string'
+
+    if (isInvalidEntry) {
       const itemCode =
-        field === 'properties' ? 'INVALID_PROPERTY' : 'INVALID_CAUTION'
+        field === 'properties'
+          ? 'INVALID_PROPERTY'
+          : field === 'ingredients'
+            ? 'INVALID_INGREDIENT'
+            : 'INVALID_CAUTION'
 
       addProblem(
         errors,
         itemCode,
         `${path}.${field}[${index}]`,
-        `Cada item de ${field} deve ser uma string.`,
+        field === 'ingredients'
+          ? `Cada item de ${field} deve ser uma string não vazia.`
+          : `Cada item de ${field} deve ser uma string.`,
       )
     }
   })
+}
+
+function validateGlutenStatement(value, path, errors) {
+  if (value == null) {
+    return
+  }
+
+  if (!isNonEmptyString(value)) {
+    addProblem(
+      errors,
+      'INVALID_GLUTEN_STATEMENT',
+      `${path}.glutenStatement`,
+      'glutenStatement deve ser uma string não vazia quando informado.',
+    )
+  }
 }
 
 function validateOptionalTextFields(product, path, errors, warnings) {
@@ -418,6 +444,8 @@ function validateProducts(products, validCategoryIds, errors, warnings) {
 
     validateStringArray(product.properties, 'properties', path, errors)
     validateStringArray(product.cautions, 'cautions', path, errors, true)
+    validateStringArray(product.ingredients, 'ingredients', path, errors, true)
+    validateGlutenStatement(product.glutenStatement, path, errors)
     validateOptionalTextFields(product, path, errors, warnings)
   })
 }
