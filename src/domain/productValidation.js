@@ -405,14 +405,6 @@ function validateProducts(products, validCategoryIds, errors, warnings) {
         )
       }
 
-      if (product.saleType === 'unit') {
-        addProblem(
-          warnings,
-          'UNIT_SALE_NOT_SUPPORTED',
-          `${path}.saleType`,
-          'O tipo unit é válido, mas o fluxo de compra ainda não possui suporte completo.',
-        )
-      }
     }
 
     if (typeof product.isAvailable !== 'boolean') {

@@ -31,6 +31,7 @@ function createInitialForm(product, suggestedSortOrder) {
       sku: '',
       slug: '',
       categoryId: '',
+      saleType: 'bulk',
       price: '',
       isAvailable: true,
       isFeatured: false,
@@ -51,6 +52,7 @@ function createInitialForm(product, suggestedSortOrder) {
     sku: product.sku,
     slug: product.slug,
     categoryId: product.categoryId,
+    saleType: product.saleType,
     price: formatCurrencyInput(product.pricePolicy.priceCents),
     isAvailable: product.isAvailable,
     isFeatured: product.isFeatured,
@@ -87,6 +89,10 @@ function mapDomainErrors(errors) {
       UNKNOWN_PRODUCT_CATEGORY: [
         'categoryId',
         'Selecione uma categoria válida.',
+      ],
+      INVALID_PRODUCT_SALE_TYPE: [
+        'saleType',
+        'Selecione um tipo de venda válido.',
       ],
       INVALID_PRICE_CENTS: ['price', 'Informe um preço válido.'],
       INVALID_SORT_ORDER: ['sortOrder', 'Informe uma ordem válida.'],
@@ -162,6 +168,7 @@ function ProductFormPage() {
     const categoryExists = CATEGORY_DEFS.some(
       (category) => category.id === form.categoryId,
     )
+    const hasValidSaleType = ['bulk', 'unit'].includes(form.saleType)
     const normalizedSku = normalizeComparableText(sku)
     const normalizedSlug = normalizeComparableText(slug)
 
@@ -169,6 +176,9 @@ function ProductFormPage() {
     if (!sku) inputErrors.sku = 'SKU é obrigatório.'
     if (!slug) inputErrors.slug = 'Slug é obrigatório.'
     if (!categoryExists) inputErrors.categoryId = 'Selecione uma categoria.'
+    if (!hasValidSaleType) {
+      inputErrors.saleType = 'Selecione um tipo de venda válido.'
+    }
     if (priceCents === null || priceCents <= 0) {
       inputErrors.price = 'Informe um preço válido maior que zero.'
     }
@@ -220,6 +230,7 @@ function ProductFormPage() {
       sku: inputValidation.values.sku,
       slug: inputValidation.values.slug,
       categoryId: form.categoryId,
+      saleType: form.saleType,
       priceCents: inputValidation.values.priceCents,
       isAvailable: form.isAvailable,
       isFeatured: form.isFeatured,
@@ -353,18 +364,37 @@ function ProductFormPage() {
         <fieldset className="admin-form-section">
           <legend>Venda</legend>
           <div className="admin-form-grid">
+            {isEditMode ? (
+              <label className="admin-form-field">
+                <span>Tipo de venda</span>
+                <input
+                  type="text"
+                  value={form.saleType === 'unit' ? 'Unidade' : 'A granel'}
+                  readOnly
+                />
+              </label>
+            ) : (
+              <label className="admin-form-field">
+                <span>Tipo de venda</span>
+                <select
+                  value={form.saleType}
+                  onChange={(event) =>
+                    updateField('saleType', event.target.value)
+                  }
+                  aria-invalid={Boolean(errors.saleType)}
+                >
+                  <option value="bulk">A granel</option>
+                  <option value="unit">Unidade</option>
+                </select>
+                <FieldError message={errors.saleType} />
+              </label>
+            )}
             <label className="admin-form-field">
-              <span>Tipo de venda</span>
-              <input
-                type="text"
-                value={
-                  editingProduct?.saleType === 'unit' ? 'Unidade' : 'A granel'
-                }
-                readOnly
-              />
-            </label>
-            <label className="admin-form-field">
-              <span>Preço por kg</span>
+              <span>
+                {form.saleType === 'unit'
+                  ? 'Preço por unidade'
+                  : 'Preço por kg'}
+              </span>
               <input
                 type="text"
                 inputMode="decimal"

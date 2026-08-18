@@ -8,12 +8,5 @@ export function getProductPublicationProblems(product) {
     })
   }
 
-  if (product.saleType !== 'bulk') {
-    problems.push({
-      code: 'PUBLICATION_UNIT_NOT_SUPPORTED',
-      message: 'A venda por unidade ainda não pode ser publicada.',
-    })
-  }
-
   return problems
 }

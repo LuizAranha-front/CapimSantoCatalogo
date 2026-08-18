@@ -5,6 +5,7 @@ import {
   transitionProductLifecycle,
 } from '../domain/productLifecycle'
 import { getProductPublicationProblems } from '../domain/productPublication'
+import { getPriceModeForSaleType } from '../domain/productSaleType'
 import { validateCatalogData } from '../domain/productValidation'
 import {
   getProducts,
@@ -42,6 +43,24 @@ export function CatalogProvider({ children }) {
 
   const createProduct = useCallback(
     (input) => {
+      let priceMode
+
+      try {
+        priceMode = getPriceModeForSaleType(input.saleType)
+      } catch {
+        return {
+          ok: false,
+          type: 'validation',
+          errors: [
+            {
+              code: 'INVALID_PRODUCT_SALE_TYPE',
+              path: 'input.saleType',
+              message: `Tipo de venda inválido: ${String(input.saleType)}`,
+            },
+          ],
+        }
+      }
+
       const numericIds = products
         .map((product) => product.id)
         .filter(Number.isSafeInteger)
@@ -56,9 +75,9 @@ export function CatalogProvider({ children }) {
         status: 'draft',
         isAvailable: input.isAvailable,
         isFeatured: input.isFeatured,
-        saleType: 'bulk',
+        saleType: input.saleType,
         pricePolicy: {
-          mode: 'per_kg',
+          mode: priceMode,
           priceCents: input.priceCents,
           currency: 'BRL',
         },
