@@ -1,4 +1,5 @@
-import { useEffect, useReducer } from 'react'
+import { useEffect, useReducer, useState } from 'react'
+import { canAddCartSelection } from '../domain/cartInventory'
 import {
   addCartItem,
   createCartItemFromSelection,
@@ -77,6 +78,7 @@ export function CartProvider({ children }) {
     products,
     readStoredCartItems,
   )
+  const [cartActionError, setCartActionError] = useState('')
 
   useEffect(() => {
     dispatch({
@@ -91,8 +93,10 @@ export function CartProvider({ children }) {
 
   const addItem = (productId, selection) => {
     const product = getProductById(productId)
+    const inventoryRecord = getInventoryRecord(productId)
 
-    if (!isProductPurchasable(product, getInventoryRecord(productId))) {
+    if (!isProductPurchasable(product, inventoryRecord)) {
+      setCartActionError('Este produto não está disponível para compra.')
       return false
     }
 
@@ -101,6 +105,21 @@ export function CartProvider({ children }) {
     try {
       item = createCartItemFromSelection(product, selection)
     } catch {
+      setCartActionError('Não foi possível adicionar a seleção informada.')
+      return false
+    }
+
+    const inventoryValidation = canAddCartSelection({
+      cartItems,
+      product,
+      selection,
+      inventoryRecord,
+    })
+
+    if (!inventoryValidation.allowed) {
+      setCartActionError(
+        'Quantidade solicitada maior que o estoque disponível.',
+      )
       return false
     }
 
@@ -108,6 +127,7 @@ export function CartProvider({ children }) {
       type: 'ADD_ITEM',
       payload: { item },
     })
+    setCartActionError('')
 
     return true
   }
@@ -116,19 +136,42 @@ export function CartProvider({ children }) {
     const item = cartItems.find((candidate) => candidate.itemKey === itemKey)
 
     if (!item) {
-      return
+      return false
     }
 
     const product = getProductById(item.productId)
 
-    if (!isProductPurchasable(product, getInventoryRecord(item.productId))) {
-      return
+    const inventoryRecord = getInventoryRecord(item.productId)
+
+    if (!isProductPurchasable(product, inventoryRecord)) {
+      setCartActionError('Este produto não está disponível para compra.')
+      return false
+    }
+
+    const selection =
+      item.saleType === 'bulk'
+        ? { weightGrams: item.weightGrams }
+        : { quantity: 1 }
+    const inventoryValidation = canAddCartSelection({
+      cartItems,
+      product,
+      selection,
+      inventoryRecord,
+    })
+
+    if (!inventoryValidation.allowed) {
+      setCartActionError(
+        'Quantidade solicitada maior que o estoque disponível.',
+      )
+      return false
     }
 
     dispatch({
       type: 'INCREASE_QUANTITY',
       payload: { itemKey },
     })
+    setCartActionError('')
+    return true
   }
 
   const decreaseQuantity = (itemKey) => {
@@ -136,6 +179,7 @@ export function CartProvider({ children }) {
       type: 'DECREASE_QUANTITY',
       payload: { itemKey },
     })
+    setCartActionError('')
   }
 
   const removeItem = (itemKey) => {
@@ -143,6 +187,7 @@ export function CartProvider({ children }) {
       type: 'REMOVE_ITEM',
       payload: { itemKey },
     })
+    setCartActionError('')
   }
 
   const cartTotalQuantity = cartItems.reduce(
@@ -162,6 +207,8 @@ export function CartProvider({ children }) {
     removeItem,
     cartTotalQuantity,
     cartTotalCents,
+    cartActionError,
+    clearCartActionError: () => setCartActionError(''),
   }
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>

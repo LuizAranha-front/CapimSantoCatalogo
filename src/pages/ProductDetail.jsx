@@ -6,6 +6,7 @@ import { useInventory } from '../context/InventoryContext'
 import { getCategoryNameById } from '../data/categories'
 import { BULK_SALE_CONFIG } from '../data/products'
 import { calculateBulkPriceCents } from '../domain/pricing'
+import { canAddCartSelection } from '../domain/cartInventory'
 import {
   isProductPubliclyVisible,
   isProductPurchasable,
@@ -17,7 +18,12 @@ function ProductDetail() {
   const { slug } = useParams()
   const { getProductBySlug } = useCatalog()
   const product = getProductBySlug(slug)
-  const { addItem } = useCart()
+  const {
+    addItem,
+    cartItems,
+    cartActionError,
+    clearCartActionError,
+  } = useCart()
   const { getInventoryRecord } = useInventory()
 
   const [selectedWeight, setSelectedWeight] = useState(BULK_SALE_CONFIG.minWeightGrams)
@@ -91,6 +97,7 @@ function ProductDetail() {
   }
 
   const handleQuickWeight = (weight) => {
+    clearCartActionError()
     setShowCustomWeight(false)
     setCustomWeightError('')
     setSelectedWeight(weight)
@@ -159,6 +166,7 @@ function ProductDetail() {
   }
 
   const handleCustomWeight = (event) => {
+    clearCartActionError()
     const rawValue = event.target.value
     setCustomWeightValue(rawValue)
 
@@ -396,7 +404,22 @@ function ProductDetail() {
                 product={product}
                 isPurchasable={isPurchasable}
                 onAdd={handleAddUnitToCart}
+                onSelectionChange={clearCartActionError}
+                canSelectQuantity={(quantity) =>
+                  canAddCartSelection({
+                    cartItems,
+                    product,
+                    selection: { quantity },
+                    inventoryRecord,
+                  }).allowed
+                }
               />
+            )}
+
+            {cartActionError && (
+              <p className="detail-purchase-error" role="alert">
+                {cartActionError}
+              </p>
             )}
 
             {isModalOpen && (

@@ -814,6 +814,22 @@
   font-weight: 800;
 }
 
+.cart-inventory-warning {
+  display: block;
+  margin-top: 8px;
+  color: #924b2b;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.detail-purchase-error {
+  margin: 14px 0 0;
+  color: #924b2b;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
 .cart-label {
   display: block;
   font-size: 0.69rem;

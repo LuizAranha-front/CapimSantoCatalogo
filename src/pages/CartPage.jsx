@@ -4,6 +4,10 @@ import { useCatalog } from '../context/CatalogContext'
 import { useCart } from '../context/CartContext'
 import { useInventory } from '../context/InventoryContext'
 import { WHATSAPP_STORE_CONFIG } from '../config/whatsapp'
+import {
+  canAddCartSelection,
+  getCartInventoryIssues,
+} from '../domain/cartInventory'
 import { isProductPurchasable } from '../domain/productAvailability'
 import { buildCartMessage } from '../utils/cartMessage'
 import { formatCurrencyFromCents } from '../utils/currency'
@@ -16,24 +20,39 @@ function CartPage() {
     decreaseQuantity,
     removeItem,
     cartTotalCents,
+    cartActionError,
   } = useCart()
-  const { getInventoryRecord } = useInventory()
+  const { inventoryRecords, getInventoryRecord } = useInventory()
   const [orderNote, setOrderNote] = useState('')
 
   const hasPhone = Boolean(
     WHATSAPP_STORE_CONFIG.phone && String(WHATSAPP_STORE_CONFIG.phone).trim(),
   )
+  const inventoryIssues = getCartInventoryIssues(
+    cartItems,
+    products,
+    inventoryRecords,
+  )
+  const inventoryIssuesByProductId = new Map(
+    inventoryIssues.map((issue) => [issue.productId, issue]),
+  )
+  const hasInventoryIssues = inventoryIssues.length > 0
   const hasUnpurchasableItems = cartItems.some((item) => {
     const product = getProductById(item.productId)
 
-    return !isProductPurchasable(
-      product,
-      getInventoryRecord(item.productId),
+    return (
+      !inventoryIssuesByProductId.has(item.productId) &&
+      !isProductPurchasable(product, getInventoryRecord(item.productId))
     )
   })
 
   const handleFinalizeWhatsApp = () => {
-    if (cartItems.length === 0 || !hasPhone || hasUnpurchasableItems) {
+    if (
+      cartItems.length === 0 ||
+      !hasPhone ||
+      hasUnpurchasableItems ||
+      hasInventoryIssues
+    ) {
       return
     }
 
@@ -88,11 +107,28 @@ function CartPage() {
                 product,
                 getInventoryRecord(item.productId),
               )
+              const inventoryIssue = inventoryIssuesByProductId.get(
+                item.productId,
+              )
+              const increaseSelection =
+                item.saleType === 'bulk'
+                  ? { weightGrams: item.weightGrams }
+                  : { quantity: 1 }
+              const canIncrease = canAddCartSelection({
+                cartItems,
+                product,
+                selection: increaseSelection,
+                inventoryRecord: getInventoryRecord(item.productId),
+              }).allowed
               const itemSubtotalCents = item.quantity * item.unitPriceCents
 
               return (
                 <article
-                  className={`cart-line ${!isPurchasable ? 'cart-line-unavailable' : ''}`}
+                  className={`cart-line ${
+                    !isPurchasable || inventoryIssue
+                      ? 'cart-line-unavailable'
+                      : ''
+                  }`}
                   key={item.itemKey}
                 >
                   <div className="cart-product-name">
@@ -109,6 +145,14 @@ function CartPage() {
                     )}
                     {!isPurchasable && (
                       <span className="cart-unavailable-badge">Indisponível</span>
+                    )}
+                    {inventoryIssue && (
+                      <span className="cart-inventory-warning">
+                        O total deste produto no carrinho excede o estoque
+                        disponível:{' '}
+                        {inventoryIssue.availableQuantity.toLocaleString('pt-BR')}{' '}
+                        {inventoryIssue.stockUnit === 'gram' ? 'g' : 'un.'}
+                      </span>
                     )}
                   </div>
 
@@ -144,7 +188,7 @@ function CartPage() {
                         className="quantity-button"
                         onClick={() => increaseQuantity(item.itemKey)}
                         aria-label="Aumentar quantidade"
-                        disabled={!isPurchasable}
+                        disabled={!isPurchasable || !canIncrease}
                       >
                         +
                       </button>
@@ -193,12 +237,26 @@ function CartPage() {
                     pedido antes de finalizar.
                   </p>
                 )}
+                {hasInventoryIssues && (
+                  <p className="cart-availability-warning">
+                    Alguns itens ultrapassam o estoque disponível. Ajuste as
+                    quantidades antes de finalizar.
+                  </p>
+                )}
+                {cartActionError && (
+                  <p className="cart-availability-warning" role="alert">
+                    {cartActionError}
+                  </p>
+                )}
                 <button
                   type="button"
                   className="whatsapp-button"
                   onClick={handleFinalizeWhatsApp}
                   disabled={
-                    cartItems.length === 0 || !hasPhone || hasUnpurchasableItems
+                    cartItems.length === 0 ||
+                    !hasPhone ||
+                    hasUnpurchasableItems ||
+                    hasInventoryIssues
                   }
                 >
                   Finalizar pedido pelo WhatsApp
