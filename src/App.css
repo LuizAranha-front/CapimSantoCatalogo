@@ -1138,6 +1138,12 @@
   color: #3e5f37;
 }
 
+.admin-list-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .admin-products-panel {
   overflow: hidden;
   border: 1px solid #d9e6d6;
@@ -1196,6 +1202,154 @@
   white-space: nowrap;
 }
 
+.admin-form-header {
+  margin-bottom: 24px;
+}
+
+.admin-form-header h1 {
+  margin: 4px 0 8px;
+  color: #244720;
+  font-size: clamp(1.8rem, 4vw, 2.7rem);
+}
+
+.admin-product-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.admin-form-section {
+  margin: 0;
+  padding: 20px;
+  border: 1px solid #d9e6d6;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(43 79 35 / 6%);
+}
+
+.admin-form-section legend {
+  padding: 0 8px;
+  color: #244720;
+  font-size: 0.9rem;
+  font-weight: 900;
+}
+
+.admin-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.admin-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #415f3b;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.admin-form-field-wide {
+  grid-column: 1 / -1;
+}
+
+.admin-form-field input,
+.admin-form-field select,
+.admin-form-field textarea {
+  width: 100%;
+  border: 1px solid #bfd1bd;
+  border-radius: 10px;
+  padding: 11px 12px;
+  background: #fff;
+  color: #244720;
+  font: inherit;
+  font-weight: 500;
+}
+
+.admin-form-field input[readonly] {
+  background: #f2f6f0;
+  color: #60745b;
+}
+
+.admin-form-field textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.admin-form-field input:focus,
+.admin-form-field select:focus,
+.admin-form-field textarea:focus {
+  border-color: #526d34;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgb(82 109 52 / 12%);
+}
+
+.admin-form-field [aria-invalid='true'] {
+  border-color: #a6461d;
+}
+
+.admin-field-error,
+.admin-form-error {
+  color: #9a3e1b;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.admin-form-error {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #e2bdaa;
+  border-radius: 10px;
+  background: #fff8f4;
+}
+
+.admin-checkbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 16px;
+}
+
+.admin-checkbox-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #415f3b;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.admin-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.admin-primary-button,
+.admin-secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  padding: 11px 16px;
+  font-size: 0.78rem;
+  font-weight: 900;
+  text-decoration: none;
+}
+
+.admin-primary-button {
+  border: 0;
+  background: #526d34;
+  color: #fff;
+  cursor: pointer;
+}
+
+.admin-secondary-button {
+  border: 1px solid #bfd1bd;
+  background: #fff;
+  color: #415f3b;
+}
+
 @media (max-width: 720px) {
   .catalog-page {
     padding-inline: 14px;
@@ -1251,6 +1405,19 @@
   .admin-products-header {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .admin-list-actions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .admin-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-form-field-wide {
+    grid-column: auto;
   }
 }
 

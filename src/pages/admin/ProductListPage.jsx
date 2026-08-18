@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Link } from 'react-router-dom'
 import { useCatalog } from '../../context/CatalogContext'
 import { getCategoryNameById } from '../../data/categories'
 import { sortProductsByDisplayOrder } from '../../domain/productCatalog'
@@ -40,9 +41,14 @@ function ProductListPage() {
           </p>
         </div>
 
-        <p className="admin-product-count">
-          Produtos cadastrados: <strong>{products.length}</strong>
-        </p>
+        <div className="admin-list-actions">
+          <p className="admin-product-count">
+            Produtos cadastrados: <strong>{products.length}</strong>
+          </p>
+          <Link className="admin-primary-button" to="/admin/products/new">
+            Novo produto
+          </Link>
+        </div>
       </header>
 
       <section className="admin-products-panel" aria-labelledby="products-table-title">

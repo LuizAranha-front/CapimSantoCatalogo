@@ -3,6 +3,7 @@ import { Link, Route, Routes } from 'react-router-dom'
 import './App.css'
 import ProductDetail from './pages/ProductDetail'
 import CartPage from './pages/CartPage'
+import ProductFormPage from './pages/admin/ProductFormPage'
 import ProductListPage from './pages/admin/ProductListPage'
 import { useCatalog } from './context/CatalogContext'
 import { CatalogProvider } from './context/CatalogProvider'
@@ -222,6 +223,7 @@ function App() {
           <Route path="/produto/:slug" element={<ProductDetail />} />
           <Route path="/carrinho" element={<CartPage />} />
           <Route path="/admin/products" element={<ProductListPage />} />
+          <Route path="/admin/products/new" element={<ProductFormPage />} />
         </Routes>
       </CartProvider>
     </CatalogProvider>
