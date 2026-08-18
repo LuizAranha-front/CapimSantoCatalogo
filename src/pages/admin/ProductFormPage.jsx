@@ -4,7 +4,7 @@ import { useCatalog } from '../../context/CatalogContext'
 import { CATEGORY_DEFS } from '../../data/categories'
 import { createSlug } from '../../utils/createSlug'
 import { formatCurrencyInput } from '../../utils/formatCurrencyInput'
-import { parseCurrencyInput } from '../../utils/parseCurrencyInput'
+import { parseCurrencyDigitsToCents } from '../../utils/parseCurrencyDigitsToCents'
 import { parseLines } from '../../utils/parseLines'
 
 function getNextSortOrder(products) {
@@ -32,7 +32,7 @@ function createInitialForm(product, suggestedSortOrder) {
       slug: '',
       categoryId: '',
       saleType: 'bulk',
-      price: '',
+      priceCents: 0,
       isAvailable: true,
       isFeatured: false,
       sortOrder: String(suggestedSortOrder),
@@ -53,7 +53,7 @@ function createInitialForm(product, suggestedSortOrder) {
     slug: product.slug,
     categoryId: product.categoryId,
     saleType: product.saleType,
-    price: formatCurrencyInput(product.pricePolicy.priceCents),
+    priceCents: product.pricePolicy.priceCents,
     isAvailable: product.isAvailable,
     isFeatured: product.isFeatured,
     sortOrder: product.sortOrder == null ? '' : String(product.sortOrder),
@@ -135,6 +135,7 @@ function ProductFormPage() {
     )
   })
   const [errors, setErrors] = useState({})
+  const [priceInputError, setPriceInputError] = useState('')
   const isSlugReadOnly = Boolean(
     isEditMode && editingProduct?.status !== 'draft',
   )
@@ -159,12 +160,36 @@ function ProductFormPage() {
     }))
   }
 
+  const handlePriceChange = (event) => {
+    try {
+      const priceCents = parseCurrencyDigitsToCents(event.target.value)
+
+      if (priceCents === null) {
+        return
+      }
+
+      setForm((currentForm) => ({ ...currentForm, priceCents }))
+      setErrors((currentErrors) => ({
+        ...currentErrors,
+        price: undefined,
+      }))
+      setPriceInputError('')
+    } catch (error) {
+      if (error instanceof RangeError) {
+        setPriceInputError('Valor muito alto.')
+        return
+      }
+
+      throw error
+    }
+  }
+
   const validateInput = () => {
     const inputErrors = {}
     const name = form.name.trim()
     const sku = form.sku.trim()
     const slug = form.slug.trim()
-    const priceCents = parseCurrencyInput(form.price)
+    const priceCents = form.priceCents
     const categoryExists = CATEGORY_DEFS.some(
       (category) => category.id === form.categoryId,
     )
@@ -397,13 +422,14 @@ function ProductFormPage() {
               </span>
               <input
                 type="text"
-                inputMode="decimal"
+                inputMode="numeric"
+                autoComplete="off"
                 placeholder="Ex.: 140,00"
-                value={form.price}
-                onChange={(event) => updateField('price', event.target.value)}
-                aria-invalid={Boolean(errors.price)}
+                value={formatCurrencyInput(form.priceCents)}
+                onChange={handlePriceChange}
+                aria-invalid={Boolean(errors.price || priceInputError)}
               />
-              <FieldError message={errors.price} />
+              <FieldError message={priceInputError || errors.price} />
             </label>
           </div>
         </fieldset>
