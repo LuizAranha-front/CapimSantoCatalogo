@@ -3,10 +3,12 @@ import { Link, Route, Routes } from 'react-router-dom'
 import './App.css'
 import ProductDetail from './pages/ProductDetail'
 import CartPage from './pages/CartPage'
+import { useCatalog } from './context/CatalogContext'
+import { CatalogProvider } from './context/CatalogProvider'
 import { useCart } from './context/CartContext'
 import { CartProvider } from './context/CartProvider'
 import { CATEGORY_DEFS, getCategoryNameById } from './data/categories'
-import { BULK_SALE_CONFIG, PRODUCTS } from './data/products'
+import { BULK_SALE_CONFIG } from './data/products'
 import { calculateBulkPriceCents } from './domain/pricing'
 import {
   getPublicCatalogCategories,
@@ -26,14 +28,15 @@ function normalizeText(value = '') {
 }
 
 function CatalogPage() {
+  const { products } = useCatalog()
   const { cartTotalQuantity } = useCart()
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategoryId, setSelectedCategoryId] = useState('all')
 
   const normalizedSearchTerm = normalizeText(searchTerm)
   const publicCatalogCategories = useMemo(
-    () => getPublicCatalogCategories(CATEGORY_DEFS, PRODUCTS),
-    [],
+    () => getPublicCatalogCategories(CATEGORY_DEFS, products),
+    [products],
   )
 
   useEffect(() => {
@@ -48,7 +51,7 @@ function CatalogPage() {
   }, [publicCatalogCategories, selectedCategoryId])
 
   const filteredProducts = useMemo(() => {
-    const matchingProducts = PRODUCTS.filter((product) => {
+    const matchingProducts = products.filter((product) => {
       if (!isProductPubliclyVisible(product)) {
         return false
       }
@@ -64,7 +67,7 @@ function CatalogPage() {
     })
 
     return sortProductsByDisplayOrder(matchingProducts)
-  }, [selectedCategoryId, normalizedSearchTerm])
+  }, [products, selectedCategoryId, normalizedSearchTerm])
 
   return (
     <main className="catalog-page">
@@ -211,13 +214,15 @@ function CatalogPage() {
 
 function App() {
   return (
-    <CartProvider>
-      <Routes>
-        <Route path="/" element={<CatalogPage />} />
-        <Route path="/produto/:slug" element={<ProductDetail />} />
-        <Route path="/carrinho" element={<CartPage />} />
-      </Routes>
-    </CartProvider>
+    <CatalogProvider>
+      <CartProvider>
+        <Routes>
+          <Route path="/" element={<CatalogPage />} />
+          <Route path="/produto/:slug" element={<ProductDetail />} />
+          <Route path="/carrinho" element={<CartPage />} />
+        </Routes>
+      </CartProvider>
+    </CatalogProvider>
   )
 }
 

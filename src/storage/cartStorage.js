@@ -1,5 +1,5 @@
-import { BULK_SALE_CONFIG, PRODUCTS } from '../data/products'
-import { calculateBulkPriceCents } from '../domain/pricing'
+import { BULK_SALE_CONFIG } from '../data/products.js'
+import { calculateBulkPriceCents } from '../domain/pricing.js'
 
 export const CART_STORAGE_KEY = 'capimSantoCart'
 
@@ -12,16 +12,12 @@ function isValidWeight(weightGrams) {
   )
 }
 
-function normalizeStoredItem(entry) {
+function normalizeStoredItem(entry, products) {
   if (!entry || typeof entry !== 'object') {
     return null
   }
 
   const { productId, weightGrams, quantity } = entry
-
-  if (!PRODUCTS.some((product) => product.id === productId)) {
-    return null
-  }
 
   if (!isValidWeight(weightGrams)) {
     return null
@@ -31,7 +27,7 @@ function normalizeStoredItem(entry) {
     return null
   }
 
-  const product = PRODUCTS.find((candidate) => candidate.id === productId)
+  const product = products.find((candidate) => candidate.id === productId)
 
   if (!product) {
     return null
@@ -48,7 +44,29 @@ function normalizeStoredItem(entry) {
   }
 }
 
-export function readStoredCartItems() {
+export function reconcileCartItems(cartItems, products) {
+  const reconciledItems = cartItems
+    .map((item) => normalizeStoredItem(item, products))
+    .filter(Boolean)
+
+  const hasChanged =
+    reconciledItems.length !== cartItems.length ||
+    reconciledItems.some((item, index) => {
+      const currentItem = cartItems[index]
+
+      return (
+        item.itemKey !== currentItem.itemKey ||
+        item.productId !== currentItem.productId ||
+        item.weightGrams !== currentItem.weightGrams ||
+        item.quantity !== currentItem.quantity ||
+        item.unitPriceCents !== currentItem.unitPriceCents
+      )
+    })
+
+  return hasChanged ? reconciledItems : cartItems
+}
+
+export function readStoredCartItems(products) {
   if (typeof window === 'undefined' || !window.localStorage) {
     return []
   }
@@ -67,7 +85,7 @@ export function readStoredCartItems() {
     }
 
     const hydratedItems = parsedValue
-      .map((entry) => normalizeStoredItem(entry))
+      .map((entry) => normalizeStoredItem(entry, products))
       .filter(Boolean)
 
     return hydratedItems

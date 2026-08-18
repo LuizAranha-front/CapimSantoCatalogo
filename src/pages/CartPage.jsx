@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PRODUCTS } from '../data/products'
+import { useCatalog } from '../context/CatalogContext'
 import { useCart } from '../context/CartContext'
 import { WHATSAPP_STORE_CONFIG } from '../config/whatsapp'
 import { isProductPurchasable } from '../domain/productAvailability'
 import { formatCurrencyFromCents } from '../utils/currency'
 
-function buildCartMessage(cartItems, orderNote, cartTotalCents) {
+function buildCartMessage(cartItems, products, orderNote, cartTotalCents) {
   const lines = []
 
   lines.push('Olá! Gostaria de fazer este pedido na Capim Santo:\n')
 
   cartItems.forEach((item) => {
-    const product = PRODUCTS.find((candidate) => candidate.id === item.productId)
+    const product = products.find((candidate) => candidate.id === item.productId)
 
     if (!product) {
       return
@@ -38,6 +38,7 @@ function buildCartMessage(cartItems, orderNote, cartTotalCents) {
 }
 
 function CartPage() {
+  const { products, getProductById } = useCatalog()
   const {
     cartItems,
     increaseQuantity,
@@ -51,9 +52,9 @@ function CartPage() {
     WHATSAPP_STORE_CONFIG.phone && String(WHATSAPP_STORE_CONFIG.phone).trim(),
   )
   const hasUnpurchasableItems = cartItems.some((item) => {
-    const product = PRODUCTS.find((candidate) => candidate.id === item.productId)
+    const product = getProductById(item.productId)
 
-    return Boolean(product) && !isProductPurchasable(product)
+    return !isProductPurchasable(product)
   })
 
   const handleFinalizeWhatsApp = () => {
@@ -61,7 +62,12 @@ function CartPage() {
       return
     }
 
-    const message = buildCartMessage(cartItems, orderNote, cartTotalCents)
+    const message = buildCartMessage(
+      cartItems,
+      products,
+      orderNote,
+      cartTotalCents,
+    )
     const phone = String(WHATSAPP_STORE_CONFIG.phone).trim().replace(/\D/g, '')
 
     if (!phone) {
@@ -97,7 +103,7 @@ function CartPage() {
         <section className="cart-content">
           <div className="cart-list">
             {cartItems.map((item) => {
-              const product = PRODUCTS.find((candidate) => candidate.id === item.productId)
+              const product = getProductById(item.productId)
 
               if (!product) {
                 return null

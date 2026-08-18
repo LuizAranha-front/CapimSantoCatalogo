@@ -1,8 +1,13 @@
 import { useEffect, useReducer } from 'react'
-import { BULK_SALE_CONFIG, PRODUCTS } from '../data/products'
+import { BULK_SALE_CONFIG } from '../data/products'
 import { isProductPurchasable } from '../domain/productAvailability'
 import { calculateBulkPriceCents } from '../domain/pricing'
-import { readStoredCartItems, saveCartItems } from '../storage/cartStorage'
+import {
+  readStoredCartItems,
+  reconcileCartItems,
+  saveCartItems,
+} from '../storage/cartStorage'
+import { useCatalog } from './CatalogContext'
 import { CartContext } from './CartContext'
 
 function cartReducer(state, action) {
@@ -80,13 +85,28 @@ function cartReducer(state, action) {
       return state.filter((item) => item.itemKey !== itemKey)
     }
 
+    case 'RECONCILE_CATALOG':
+      return reconcileCartItems(state, action.payload.products)
+
     default:
       return state
   }
 }
 
 export function CartProvider({ children }) {
-  const [cartItems, dispatch] = useReducer(cartReducer, undefined, readStoredCartItems)
+  const { products, getProductById } = useCatalog()
+  const [cartItems, dispatch] = useReducer(
+    cartReducer,
+    products,
+    readStoredCartItems,
+  )
+
+  useEffect(() => {
+    dispatch({
+      type: 'RECONCILE_CATALOG',
+      payload: { products },
+    })
+  }, [products])
 
   useEffect(() => {
     saveCartItems(cartItems)
@@ -103,7 +123,7 @@ export function CartProvider({ children }) {
       return false
     }
 
-    const product = PRODUCTS.find((candidate) => candidate.id === productId)
+    const product = getProductById(productId)
 
     if (!isProductPurchasable(product)) {
       return false
@@ -130,7 +150,7 @@ export function CartProvider({ children }) {
       return
     }
 
-    const product = PRODUCTS.find((candidate) => candidate.id === item.productId)
+    const product = getProductById(item.productId)
 
     if (!isProductPurchasable(product)) {
       return

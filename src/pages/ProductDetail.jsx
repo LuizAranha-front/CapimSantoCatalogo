@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { useCatalog } from '../context/CatalogContext'
 import { useCart } from '../context/CartContext'
 import { getCategoryNameById } from '../data/categories'
-import { BULK_SALE_CONFIG, getProductBySlug } from '../data/products'
+import { BULK_SALE_CONFIG } from '../data/products'
 import { calculateBulkPriceCents } from '../domain/pricing'
 import {
   isProductPubliclyVisible,
@@ -12,6 +13,7 @@ import { formatCurrencyFromCents } from '../utils/currency'
 
 function ProductDetail() {
   const { slug } = useParams()
+  const { getProductBySlug } = useCatalog()
   const product = getProductBySlug(slug)
   const { addItem } = useCart()
 
