@@ -1213,6 +1213,34 @@
   text-decoration: none;
 }
 
+.admin-action-error {
+  margin-bottom: 16px;
+}
+
+.admin-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 230px;
+}
+
+.admin-lifecycle-button {
+  border: 1px solid #bfd1bd;
+  border-radius: 8px;
+  padding: 7px 11px;
+  background: #f4f8f2;
+  color: #415f3b;
+  font-size: 0.74rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.admin-archive-button {
+  border-color: #dfc8ba;
+  background: #fff9f5;
+  color: #88452c;
+}
+
 .admin-form-header {
   margin-bottom: 24px;
 }

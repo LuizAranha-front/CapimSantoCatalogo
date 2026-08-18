@@ -1,5 +1,10 @@
 import { useCallback, useMemo, useState } from 'react'
 import { CATEGORY_DEFS } from '../data/categories'
+import {
+  PRODUCT_LIFECYCLE_ACTIONS,
+  transitionProductLifecycle,
+} from '../domain/productLifecycle'
+import { getProductPublicationProblems } from '../domain/productPublication'
 import { validateCatalogData } from '../domain/productValidation'
 import {
   getProducts,
@@ -183,6 +188,100 @@ export function CatalogProvider({ children }) {
     [products],
   )
 
+  const changeProductLifecycle = useCallback(
+    (productId, action) => {
+      const existingProduct = products.find(
+        (product) => product.id === productId,
+      )
+
+      if (!existingProduct) {
+        return {
+          ok: false,
+          type: 'not_found',
+          message: 'Produto não encontrado.',
+        }
+      }
+
+      const transition = transitionProductLifecycle(existingProduct, action)
+
+      if (!transition.ok) {
+        return {
+          ok: false,
+          type: 'transition',
+          message: transition.message,
+        }
+      }
+
+      if (action === PRODUCT_LIFECYCLE_ACTIONS.PUBLISH) {
+        const publicationProblems = getProductPublicationProblems(existingProduct)
+
+        if (publicationProblems.length > 0) {
+          return {
+            ok: false,
+            type: 'publication',
+            problems: publicationProblems,
+            message: publicationProblems[0].message,
+          }
+        }
+      }
+
+      const candidateProducts = products.map((product) =>
+        product.id === productId ? transition.product : product,
+      )
+      const validation = validateCatalogData({
+        products: candidateProducts,
+        categories: CATEGORY_DEFS,
+      })
+
+      if (!validation.isValid) {
+        return {
+          ok: false,
+          type: 'validation',
+          errors: validation.errors,
+          message: 'Não foi possível validar a alteração de status.',
+        }
+      }
+
+      try {
+        const persistedProducts = saveProducts(candidateProducts)
+        setCatalogState({ products: persistedProducts, error: null })
+
+        return { ok: true, product: transition.product }
+      } catch {
+        return {
+          ok: false,
+          type: 'persistence',
+          message: 'Não foi possível alterar o status do produto.',
+        }
+      }
+    },
+    [products],
+  )
+
+  const publishProduct = useCallback(
+    (productId) =>
+      changeProductLifecycle(productId, PRODUCT_LIFECYCLE_ACTIONS.PUBLISH),
+    [changeProductLifecycle],
+  )
+
+  const deactivateProduct = useCallback(
+    (productId) =>
+      changeProductLifecycle(productId, PRODUCT_LIFECYCLE_ACTIONS.DEACTIVATE),
+    [changeProductLifecycle],
+  )
+
+  const reactivateProduct = useCallback(
+    (productId) =>
+      changeProductLifecycle(productId, PRODUCT_LIFECYCLE_ACTIONS.REACTIVATE),
+    [changeProductLifecycle],
+  )
+
+  const archiveProduct = useCallback(
+    (productId) =>
+      changeProductLifecycle(productId, PRODUCT_LIFECYCLE_ACTIONS.ARCHIVE),
+    [changeProductLifecycle],
+  )
+
   const value = useMemo(
     () => ({
       products,
@@ -190,6 +289,10 @@ export function CatalogProvider({ children }) {
       getProductBySlug,
       createProduct,
       updateProduct,
+      publishProduct,
+      deactivateProduct,
+      reactivateProduct,
+      archiveProduct,
     }),
     [
       products,
@@ -197,6 +300,10 @@ export function CatalogProvider({ children }) {
       getProductBySlug,
       createProduct,
       updateProduct,
+      publishProduct,
+      deactivateProduct,
+      reactivateProduct,
+      archiveProduct,
     ],
   )
 

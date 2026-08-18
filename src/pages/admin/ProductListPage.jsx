@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../../context/CatalogContext'
 import { getCategoryNameById } from '../../data/categories'
@@ -23,11 +23,33 @@ const STATUS_LABELS = {
 }
 
 function ProductListPage() {
-  const { products } = useCatalog()
+  const {
+    products,
+    publishProduct,
+    deactivateProduct,
+    reactivateProduct,
+    archiveProduct,
+  } = useCatalog()
+  const [actionError, setActionError] = useState('')
   const sortedProducts = useMemo(
     () => sortProductsByDisplayOrder(products),
     [products],
   )
+
+  const handleLifecycleAction = (productId, action, confirmationMessage) => {
+    if (confirmationMessage && !window.confirm(confirmationMessage)) {
+      return
+    }
+
+    const result = action(productId)
+
+    if (!result.ok) {
+      setActionError(result.message ?? 'Não foi possível alterar o produto.')
+      return
+    }
+
+    setActionError('')
+  }
 
   return (
     <main className="admin-products-page">
@@ -50,6 +72,12 @@ function ProductListPage() {
           </Link>
         </div>
       </header>
+
+      {actionError && (
+        <p className="admin-form-error admin-action-error" role="alert">
+          {actionError}
+        </p>
+      )}
 
       <section className="admin-products-panel" aria-labelledby="products-table-title">
         <h2 id="products-table-title" className="visually-hidden">
@@ -95,13 +123,65 @@ function ProductListPage() {
                   <td>{product.isAvailable ? 'Disponível' : 'Indisponível'}</td>
                   <td>{product.isFeatured ? 'Sim' : 'Não'}</td>
                   <td>{product.sortOrder ?? '—'}</td>
-                  <td>
+                  <td className="admin-row-actions">
                     <Link
                       className="admin-edit-link"
                       to={`/admin/products/${product.id}`}
                     >
                       Editar
                     </Link>
+                    {product.status === 'draft' && (
+                      <button
+                        className="admin-lifecycle-button"
+                        type="button"
+                        onClick={() =>
+                          handleLifecycleAction(product.id, publishProduct)
+                        }
+                      >
+                        Publicar
+                      </button>
+                    )}
+                    {product.status === 'active' && (
+                      <button
+                        className="admin-lifecycle-button"
+                        type="button"
+                        onClick={() =>
+                          handleLifecycleAction(
+                            product.id,
+                            deactivateProduct,
+                            'Inativar este produto? Ele deixará de aparecer no catálogo até ser reativado.',
+                          )
+                        }
+                      >
+                        Inativar
+                      </button>
+                    )}
+                    {product.status === 'inactive' && (
+                      <button
+                        className="admin-lifecycle-button"
+                        type="button"
+                        onClick={() =>
+                          handleLifecycleAction(product.id, reactivateProduct)
+                        }
+                      >
+                        Reativar
+                      </button>
+                    )}
+                    {product.status !== 'archived' && (
+                      <button
+                        className="admin-lifecycle-button admin-archive-button"
+                        type="button"
+                        onClick={() =>
+                          handleLifecycleAction(
+                            product.id,
+                            archiveProduct,
+                            'Arquivar este produto? Ele deixará de aparecer no catálogo e não poderá ser reativado nesta versão.',
+                          )
+                        }
+                      >
+                        Arquivar
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
