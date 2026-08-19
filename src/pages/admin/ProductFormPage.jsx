@@ -128,6 +128,7 @@ function ProductFormPage() {
     products,
     categories,
     getProductById,
+    createCategory,
     createProduct,
     updateProduct,
   } = useCatalog()
@@ -159,6 +160,9 @@ function ProductFormPage() {
   const [errors, setErrors] = useState({})
   const [priceInputError, setPriceInputError] = useState('')
   const [stockInputError, setStockInputError] = useState('')
+  const [isCreatingCategory, setIsCreatingCategory] = useState(false)
+  const [newCategoryName, setNewCategoryName] = useState('')
+  const [categoryError, setCategoryError] = useState('')
   const isSlugReadOnly = Boolean(
     isEditMode && editingProduct?.status !== 'draft',
   )
@@ -230,6 +234,24 @@ function ProductFormPage() {
 
       throw error
     }
+  }
+
+  const cancelCategoryCreation = () => {
+    setIsCreatingCategory(false)
+    setNewCategoryName('')
+    setCategoryError('')
+  }
+
+  const handleCreateCategory = () => {
+    const result = createCategory(newCategoryName)
+
+    if (!result.ok) {
+      setCategoryError(result.message)
+      return
+    }
+
+    updateField('categoryId', result.category.id)
+    cancelCategoryCreation()
   }
 
   const validateInput = () => {
@@ -431,22 +453,71 @@ function ProductFormPage() {
 
         <fieldset className="admin-form-section">
           <legend>Classificação</legend>
-          <label className="admin-form-field">
-            <span>Categoria</span>
-            <select
-              value={form.categoryId}
-              onChange={(event) => updateField('categoryId', event.target.value)}
-              aria-invalid={Boolean(errors.categoryId)}
+          <div className="admin-category-control">
+            <label className="admin-form-field">
+              <span>Categoria</span>
+              <select
+                value={form.categoryId}
+                onChange={(event) =>
+                  updateField('categoryId', event.target.value)
+                }
+                aria-invalid={Boolean(errors.categoryId)}
+              >
+                <option value="">Selecione uma categoria</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </select>
+              <FieldError message={errors.categoryId} />
+            </label>
+            <button
+              className="admin-secondary-button admin-new-category-button"
+              type="button"
+              onClick={() => {
+                setIsCreatingCategory(true)
+                setCategoryError('')
+              }}
             >
-              <option value="">Selecione uma categoria</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-            <FieldError message={errors.categoryId} />
-          </label>
+              + Nova categoria
+            </button>
+          </div>
+
+          {isCreatingCategory && (
+            <div className="admin-category-creation">
+              <label className="admin-form-field">
+                <span>Nome da categoria</span>
+                <input
+                  type="text"
+                  value={newCategoryName}
+                  onChange={(event) => {
+                    setNewCategoryName(event.target.value)
+                    setCategoryError('')
+                  }}
+                  aria-invalid={Boolean(categoryError)}
+                  autoFocus
+                />
+                <FieldError message={categoryError} />
+              </label>
+              <div className="admin-category-actions">
+                <button
+                  className="admin-secondary-button"
+                  type="button"
+                  onClick={cancelCategoryCreation}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="admin-primary-button"
+                  type="button"
+                  onClick={handleCreateCategory}
+                >
+                  Criar categoria
+                </button>
+              </div>
+            </div>
+          )}
         </fieldset>
 
         <fieldset className="admin-form-section">

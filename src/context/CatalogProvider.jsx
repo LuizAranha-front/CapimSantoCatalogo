@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { createCategoryCandidate } from '../domain/category'
 import {
   PRODUCT_LIFECYCLE_ACTIONS,
   transitionProductLifecycle,
@@ -51,6 +52,47 @@ export function CatalogProvider({ children }) {
   const getCategoryNameById = useCallback(
     (categoryId) => getCategoryById(categoryId)?.name ?? '',
     [getCategoryById],
+  )
+
+  const createCategory = useCallback(
+    (name) => {
+      const candidate = createCategoryCandidate(name, categories)
+
+      if (!candidate.ok) {
+        return candidate
+      }
+
+      const candidateCategories = [...categories, candidate.category]
+      const validation = validateCatalogData({
+        products,
+        categories: candidateCategories,
+      })
+
+      if (!validation.isValid) {
+        return {
+          ok: false,
+          type: 'validation',
+          message: 'Não foi possível validar a nova categoria.',
+        }
+      }
+
+      try {
+        const persistedCatalog = saveCatalog({
+          products,
+          categories: candidateCategories,
+        })
+        setCatalogState({ ...persistedCatalog, error: null })
+
+        return { ok: true, category: candidate.category }
+      } catch {
+        return {
+          ok: false,
+          type: 'persistence',
+          message: 'Não foi possível salvar a categoria. Tente novamente.',
+        }
+      }
+    },
+    [categories, products],
   )
 
   const createProduct = useCallback(
@@ -346,6 +388,7 @@ export function CatalogProvider({ children }) {
       getProductBySlug,
       getCategoryById,
       getCategoryNameById,
+      createCategory,
       createProduct,
       updateProduct,
       publishProduct,
@@ -361,6 +404,7 @@ export function CatalogProvider({ children }) {
       getProductBySlug,
       getCategoryById,
       getCategoryNameById,
+      createCategory,
       createProduct,
       updateProduct,
       publishProduct,

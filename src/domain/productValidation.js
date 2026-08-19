@@ -1,3 +1,5 @@
+import { createSlug } from '../utils/createSlug.js'
+
 export const PRODUCT_STATUSES = Object.freeze([
   'active',
   'draft',
@@ -92,7 +94,7 @@ function validateCategories(categories, errors) {
         'O nome da categoria deve ser uma string não vazia.',
       )
     } else {
-      const normalizedName = normalizedText(category.name)
+      const normalizedName = createSlug(category.name)
 
       if (seenNames.has(normalizedName)) {
         addProblem(
