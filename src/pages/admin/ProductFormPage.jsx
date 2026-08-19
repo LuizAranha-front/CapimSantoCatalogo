@@ -229,7 +229,6 @@ function ProductFormPage() {
       const stockQuantity = parseStockDigits(event.target.value)
 
       if (stockQuantity === null) {
-        setStockInputError('Informe apenas números inteiros.')
         return
       }
 
