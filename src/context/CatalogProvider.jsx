@@ -55,6 +55,14 @@ export function CatalogProvider({ children }) {
     [getCategoryById],
   )
 
+  const persistCatalogSnapshot = useCallback((catalog) => {
+    return saveCatalog(catalog)
+  }, [])
+
+  const applyPersistedCatalogSnapshot = useCallback((catalog) => {
+    setCatalogState({ ...catalog, error: null })
+  }, [])
+
   const createCategory = useCallback(
     (name) => {
       const candidate = createCategoryCandidate(name, categories)
@@ -456,6 +464,8 @@ export function CatalogProvider({ children }) {
       getProductBySlug,
       getCategoryById,
       getCategoryNameById,
+      persistCatalogSnapshot,
+      applyPersistedCatalogSnapshot,
       createCategory,
       createProduct,
       updateProduct,
@@ -472,6 +482,8 @@ export function CatalogProvider({ children }) {
       getProductBySlug,
       getCategoryById,
       getCategoryNameById,
+      persistCatalogSnapshot,
+      applyPersistedCatalogSnapshot,
       createCategory,
       createProduct,
       updateProduct,

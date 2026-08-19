@@ -141,6 +141,78 @@ export function createBackupSummary(backup) {
   }
 }
 
+export function restoreAdministrativeBackup({
+  backup,
+  currentCatalog,
+  currentInventoryRecords,
+  persistCatalogSnapshot,
+  persistInventorySnapshot,
+  applyPersistedCatalogSnapshot,
+  applyPersistedInventorySnapshot,
+}) {
+  let importedCatalog
+  let importedInventoryRecords
+  let previousCatalog
+  let previousInventoryRecords
+
+  try {
+    importedCatalog = cloneJsonValue(backup.catalog)
+    importedInventoryRecords = cloneJsonValue(backup.inventory.records)
+    previousCatalog = cloneJsonValue(currentCatalog)
+    previousInventoryRecords = cloneJsonValue(currentInventoryRecords)
+  } catch {
+    return { ok: false, type: 'persistence' }
+  }
+
+  let persistedCatalog
+
+  try {
+    persistedCatalog = persistCatalogSnapshot(importedCatalog)
+  } catch {
+    return { ok: false, type: 'persistence' }
+  }
+
+  let persistedInventoryRecords
+
+  try {
+    persistedInventoryRecords = persistInventorySnapshot(
+      importedInventoryRecords,
+      importedCatalog.products,
+    )
+  } catch {
+    let rollbackFailed = false
+
+    try {
+      persistCatalogSnapshot(previousCatalog)
+    } catch {
+      rollbackFailed = true
+    }
+
+    try {
+      persistInventorySnapshot(
+        previousInventoryRecords,
+        previousCatalog.products,
+      )
+    } catch {
+      rollbackFailed = true
+    }
+
+    return {
+      ok: false,
+      type: rollbackFailed ? 'rollback' : 'persistence',
+    }
+  }
+
+  applyPersistedCatalogSnapshot(persistedCatalog)
+  applyPersistedInventorySnapshot(persistedInventoryRecords)
+
+  return {
+    ok: true,
+    catalog: persistedCatalog,
+    inventoryRecords: persistedInventoryRecords,
+  }
+}
+
 export function createBackupFilename(date = new Date()) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
     throw new RangeError('A data do nome do backup é inválida.')

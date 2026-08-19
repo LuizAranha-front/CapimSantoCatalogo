@@ -55,6 +55,14 @@ export function InventoryProvider({ children }) {
     [currentInventoryRecords],
   )
 
+  const persistInventorySnapshot = useCallback((records, snapshotProducts) => {
+    return saveInventory(records, snapshotProducts)
+  }, [])
+
+  const applyPersistedInventorySnapshot = useCallback((records) => {
+    setInventoryState({ inventoryRecords: records, error: null })
+  }, [])
+
   const setTrackedInventoryForProduct = useCallback(
     (product, availableQuantity) => {
       let stockUnit
@@ -132,12 +140,16 @@ export function InventoryProvider({ children }) {
     () => ({
       inventoryRecords: currentInventoryRecords,
       getInventoryRecord,
+      persistInventorySnapshot,
+      applyPersistedInventorySnapshot,
       setTrackedInventoryForProduct,
       restoreDefaultInventory,
     }),
     [
       currentInventoryRecords,
       getInventoryRecord,
+      persistInventorySnapshot,
+      applyPersistedInventorySnapshot,
       setTrackedInventoryForProduct,
       restoreDefaultInventory,
     ],

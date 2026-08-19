@@ -10,6 +10,7 @@ import {
   createBackupFilename,
   createBackupSummary,
   parseAndValidateBackup,
+  restoreAdministrativeBackup,
   serializeBackup,
 } from '../../services/administrativeBackup'
 import { formatCurrencyFromCents } from '../../utils/currency'
@@ -36,6 +37,8 @@ function ProductListPage() {
   const {
     products,
     categories,
+    persistCatalogSnapshot,
+    applyPersistedCatalogSnapshot,
     getCategoryNameById,
     publishProduct,
     deactivateProduct,
@@ -46,13 +49,17 @@ function ProductListPage() {
   const {
     inventoryRecords,
     getInventoryRecord,
+    persistInventorySnapshot,
+    applyPersistedInventorySnapshot,
     restoreDefaultInventory,
   } = useInventory()
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
   const [importError, setImportError] = useState('')
   const [pendingBackup, setPendingBackup] = useState(null)
+  const [isRestoringBackup, setIsRestoringBackup] = useState(false)
   const backupFileInputRef = useRef(null)
+  const restoreInProgressRef = useRef(false)
   const sortedProducts = useMemo(
     () => sortProductsByDisplayOrder(products),
     [products],
@@ -177,6 +184,56 @@ function ProductListPage() {
     setImportError('')
   }
 
+  const handleRestoreBackup = () => {
+    if (!pendingBackup || restoreInProgressRef.current) {
+      return
+    }
+
+    const confirmed = window.confirm(
+      'Restaurar este backup substituirá o catálogo, as categorias e o estoque atuais. Deseja continuar?',
+    )
+
+    if (!confirmed) {
+      return
+    }
+
+    restoreInProgressRef.current = true
+    setIsRestoringBackup(true)
+    setImportError('')
+    setActionSuccess('')
+
+    try {
+      const result = restoreAdministrativeBackup({
+        backup: pendingBackup.backup,
+        currentCatalog: { products, categories },
+        currentInventoryRecords: inventoryRecords,
+        persistCatalogSnapshot,
+        persistInventorySnapshot,
+        applyPersistedCatalogSnapshot,
+        applyPersistedInventorySnapshot,
+      })
+
+      if (!result.ok) {
+        setImportError(
+          result.type === 'rollback'
+            ? 'Não foi possível concluir nem reverter totalmente a restauração. Os dados locais podem estar inconsistentes. Não feche a página e tente restaurar um backup válido novamente.'
+            : 'Não foi possível restaurar o backup.',
+        )
+        return
+      }
+
+      setPendingBackup(null)
+      setImportError('')
+      setActionError('')
+      setActionSuccess('Backup restaurado com sucesso.')
+    } catch {
+      setImportError('Não foi possível restaurar o backup.')
+    } finally {
+      restoreInProgressRef.current = false
+      setIsRestoringBackup(false)
+    }
+  }
+
   return (
     <main className="admin-products-page">
       <header className="admin-products-header">
@@ -269,9 +326,6 @@ function ProductListPage() {
             Restaurar este backup substituirá o catálogo, as categorias e o
             estoque atuais.
           </p>
-          <p className="admin-local-notice">
-            A restauração será habilitada na próxima fase.
-          </p>
           <div className="admin-form-actions">
             <button
               className="admin-secondary-button"
@@ -279,6 +333,14 @@ function ProductListPage() {
               onClick={cancelBackupPreview}
             >
               Cancelar
+            </button>
+            <button
+              className="admin-primary-button"
+              type="button"
+              onClick={handleRestoreBackup}
+              disabled={isRestoringBackup}
+            >
+              {isRestoringBackup ? 'Restaurando...' : 'Restaurar backup'}
             </button>
           </div>
         </section>
