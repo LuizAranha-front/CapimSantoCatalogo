@@ -1,11 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../../context/CatalogContext'
 import { useInventory } from '../../context/InventoryContext'
 import { sortProductsByDisplayOrder } from '../../domain/productCatalog'
 import {
+  AdministrativeBackupError,
+  MAX_BACKUP_FILE_SIZE_BYTES,
   createBackupData,
   createBackupFilename,
+  createBackupSummary,
+  parseAndValidateBackup,
   serializeBackup,
 } from '../../services/administrativeBackup'
 import { formatCurrencyFromCents } from '../../utils/currency'
@@ -46,6 +50,9 @@ function ProductListPage() {
   } = useInventory()
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
+  const [importError, setImportError] = useState('')
+  const [pendingBackup, setPendingBackup] = useState(null)
+  const backupFileInputRef = useRef(null)
   const sortedProducts = useMemo(
     () => sortProductsByDisplayOrder(products),
     [products],
@@ -119,6 +126,57 @@ function ProductListPage() {
     }
   }
 
+  const handleImportBackupFile = async (event) => {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+
+    if (!file) {
+      return
+    }
+
+    setPendingBackup(null)
+    setImportError('')
+
+    try {
+      if (file.size > MAX_BACKUP_FILE_SIZE_BYTES) {
+        setImportError('Arquivo de backup muito grande.')
+        return
+      }
+
+      let serializedBackup
+
+      try {
+        serializedBackup = await file.text()
+      } catch {
+        setImportError('Não foi possível ler o arquivo de backup.')
+        return
+      }
+
+      try {
+        const backup = parseAndValidateBackup(serializedBackup)
+
+        setPendingBackup({
+          backup,
+          summary: createBackupSummary(backup),
+        })
+      } catch (error) {
+        setImportError(
+          error instanceof AdministrativeBackupError &&
+            error.code === 'UNSUPPORTED_BACKUP_VERSION'
+            ? 'Versão de backup não suportada.'
+            : 'Backup inválido.',
+        )
+      }
+    } finally {
+      input.value = ''
+    }
+  }
+
+  const cancelBackupPreview = () => {
+    setPendingBackup(null)
+    setImportError('')
+  }
+
   return (
     <main className="admin-products-page">
       <header className="admin-products-header">
@@ -145,6 +203,20 @@ function ProductListPage() {
           >
             Exportar backup
           </button>
+          <input
+            ref={backupFileInputRef}
+            className="visually-hidden"
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportBackupFile}
+          />
+          <button
+            className="admin-secondary-button"
+            type="button"
+            onClick={() => backupFileInputRef.current?.click()}
+          >
+            Importar backup
+          </button>
           <button
             className="admin-restore-button"
             type="button"
@@ -164,6 +236,52 @@ function ProductListPage() {
         <p className="admin-action-success" role="status">
           {actionSuccess}
         </p>
+      )}
+
+      {importError && (
+        <p className="admin-form-error admin-action-error" role="alert">
+          {importError}
+        </p>
+      )}
+
+      {pendingBackup && (
+        <section className="admin-form-section" aria-labelledby="backup-preview-title">
+          <h2 id="backup-preview-title">Backup válido</h2>
+          <p>Produtos: {pendingBackup.summary.productCount}</p>
+          <p>Categorias: {pendingBackup.summary.categoryCount}</p>
+          <p>
+            Estoques controlados:{' '}
+            {pendingBackup.summary.trackedInventoryCount}
+          </p>
+          <p>
+            Estoques não controlados:{' '}
+            {pendingBackup.summary.untrackedInventoryCount}
+          </p>
+          <p>
+            Data do backup:{' '}
+            {pendingBackup.summary.exportedAtValid
+              ? new Date(pendingBackup.summary.exportedAt).toLocaleString(
+                  'pt-BR',
+                )
+              : 'Não informada ou inválida'}
+          </p>
+          <p className="admin-form-error" role="note">
+            Restaurar este backup substituirá o catálogo, as categorias e o
+            estoque atuais.
+          </p>
+          <p className="admin-local-notice">
+            A restauração será habilitada na próxima fase.
+          </p>
+          <div className="admin-form-actions">
+            <button
+              className="admin-secondary-button"
+              type="button"
+              onClick={cancelBackupPreview}
+            >
+              Cancelar
+            </button>
+          </div>
+        </section>
       )}
 
       <section className="admin-products-panel" aria-labelledby="products-table-title">
