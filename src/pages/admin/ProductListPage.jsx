@@ -3,7 +3,13 @@ import { Link } from 'react-router-dom'
 import { useCatalog } from '../../context/CatalogContext'
 import { useInventory } from '../../context/InventoryContext'
 import { sortProductsByDisplayOrder } from '../../domain/productCatalog'
+import {
+  createBackupData,
+  createBackupFilename,
+  serializeBackup,
+} from '../../services/administrativeBackup'
 import { formatCurrencyFromCents } from '../../utils/currency'
+import { downloadJson } from '../../utils/downloadJson'
 
 const SALE_TYPE_LABELS = {
   bulk: 'A granel',
@@ -25,6 +31,7 @@ const STATUS_LABELS = {
 function ProductListPage() {
   const {
     products,
+    categories,
     getCategoryNameById,
     publishProduct,
     deactivateProduct,
@@ -32,7 +39,11 @@ function ProductListPage() {
     archiveProduct,
     restoreDefaultCatalog,
   } = useCatalog()
-  const { getInventoryRecord, restoreDefaultInventory } = useInventory()
+  const {
+    inventoryRecords,
+    getInventoryRecord,
+    restoreDefaultInventory,
+  } = useInventory()
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
   const sortedProducts = useMemo(
@@ -86,6 +97,28 @@ function ProductListPage() {
     setActionSuccess('Catálogo padrão restaurado.')
   }
 
+  const handleExportBackup = () => {
+    try {
+      const exportedAt = new Date()
+      const backup = createBackupData({
+        products,
+        categories,
+        inventoryRecords,
+        exportedAt: exportedAt.toISOString(),
+      })
+
+      downloadJson(
+        serializeBackup(backup),
+        createBackupFilename(exportedAt),
+      )
+      setActionError('')
+      setActionSuccess('Backup exportado com sucesso.')
+    } catch {
+      setActionSuccess('')
+      setActionError('Não foi possível exportar o backup.')
+    }
+  }
+
   return (
     <main className="admin-products-page">
       <header className="admin-products-header">
@@ -105,6 +138,13 @@ function ProductListPage() {
           <Link className="admin-primary-button" to="/admin/products/new">
             Novo produto
           </Link>
+          <button
+            className="admin-secondary-button"
+            type="button"
+            onClick={handleExportBackup}
+          >
+            Exportar backup
+          </button>
           <button
             className="admin-restore-button"
             type="button"
