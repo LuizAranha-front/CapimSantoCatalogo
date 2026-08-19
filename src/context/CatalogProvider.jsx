@@ -6,6 +6,7 @@ import {
 } from '../domain/productLifecycle'
 import { getProductPublicationProblems } from '../domain/productPublication'
 import { getPriceModeForSaleType } from '../domain/productSaleType'
+import { formatProductSku, getNextProductId } from '../domain/productSku'
 import { validateCatalogData } from '../domain/productValidation'
 import {
   getCatalog,
@@ -97,6 +98,20 @@ export function CatalogProvider({ children }) {
 
   const createProduct = useCallback(
     (input) => {
+      if (Object.hasOwn(input, 'sku')) {
+        return {
+          ok: false,
+          type: 'validation',
+          errors: [
+            {
+              code: 'MANUAL_PRODUCT_SKU_NOT_ALLOWED',
+              path: 'input.sku',
+              message: 'O SKU de novos produtos deve ser gerado pelo sistema.',
+            },
+          ],
+        }
+      }
+
       let priceMode
 
       try {
@@ -115,14 +130,50 @@ export function CatalogProvider({ children }) {
         }
       }
 
-      const numericIds = products
-        .map((product) => product.id)
-        .filter(Number.isSafeInteger)
-      const id = numericIds.length > 0 ? Math.max(...numericIds) + 1 : 1
+      let id
+      let sku
+
+      try {
+        id = getNextProductId(products)
+        sku = formatProductSku(id)
+      } catch (error) {
+        return {
+          ok: false,
+          type: 'validation',
+          errors: [
+            {
+              code: 'INVALID_GENERATED_PRODUCT_ID',
+              path: 'products',
+              message: error.message,
+            },
+          ],
+        }
+      }
+
+      const normalizedSku = sku.trim().toLocaleLowerCase('pt-BR')
+      const hasSkuCollision = products.some(
+        (product) =>
+          typeof product.sku === 'string' &&
+          product.sku.trim().toLocaleLowerCase('pt-BR') === normalizedSku,
+      )
+
+      if (hasSkuCollision) {
+        return {
+          ok: false,
+          type: 'validation',
+          errors: [
+            {
+              code: 'DUPLICATE_PRODUCT_SKU',
+              path: 'products',
+              message: 'Não foi possível gerar um SKU único para o produto.',
+            },
+          ],
+        }
+      }
 
       const newProduct = {
         id,
-        sku: input.sku,
+        sku,
         slug: input.slug,
         name: input.name,
         categoryId: input.categoryId,
@@ -195,6 +246,23 @@ export function CatalogProvider({ children }) {
           ok: false,
           type: 'not_found',
           message: 'Produto não encontrado.',
+        }
+      }
+
+      if (
+        Object.hasOwn(changes, 'sku') &&
+        changes.sku !== existingProduct.sku
+      ) {
+        return {
+          ok: false,
+          type: 'validation',
+          errors: [
+            {
+              code: 'PRODUCT_SKU_CHANGE_NOT_ALLOWED',
+              path: 'changes.sku',
+              message: 'O SKU do produto não pode ser alterado.',
+            },
+          ],
         }
       }
 

@@ -29,7 +29,6 @@ function createInitialForm(product, suggestedSortOrder, inventoryRecord) {
   if (!product) {
     return {
       name: '',
-      sku: '',
       slug: '',
       categoryId: '',
       saleType: 'bulk',
@@ -86,8 +85,22 @@ function mapDomainErrors(errors) {
   errors.forEach(({ code }) => {
     const errorByCode = {
       INVALID_PRODUCT_NAME: ['name', 'Nome é obrigatório.'],
-      INVALID_PRODUCT_SKU: ['sku', 'SKU é obrigatório.'],
-      DUPLICATE_PRODUCT_SKU: ['sku', 'Este SKU já está em uso.'],
+      INVALID_PRODUCT_SKU: [
+        'form',
+        'Não foi possível gerar um SKU válido para o produto.',
+      ],
+      DUPLICATE_PRODUCT_SKU: [
+        'form',
+        'Não foi possível gerar um SKU único para o produto.',
+      ],
+      MANUAL_PRODUCT_SKU_NOT_ALLOWED: [
+        'form',
+        'O SKU de novos produtos deve ser gerado pelo sistema.',
+      ],
+      PRODUCT_SKU_CHANGE_NOT_ALLOWED: [
+        'form',
+        'O SKU do produto não pode ser alterado.',
+      ],
       INVALID_PRODUCT_SLUG: ['slug', 'Slug é obrigatório.'],
       DUPLICATE_PRODUCT_SLUG: ['slug', 'Este slug já está em uso.'],
       INVALID_PRODUCT_CATEGORY_ID: [
@@ -257,18 +270,15 @@ function ProductFormPage() {
   const validateInput = () => {
     const inputErrors = {}
     const name = form.name.trim()
-    const sku = form.sku.trim()
     const slug = form.slug.trim()
     const priceCents = form.priceCents
     const categoryExists = categories.some(
       (category) => category.id === form.categoryId,
     )
     const hasValidSaleType = ['bulk', 'unit'].includes(form.saleType)
-    const normalizedSku = normalizeComparableText(sku)
     const normalizedSlug = normalizeComparableText(slug)
 
     if (!name) inputErrors.name = 'Nome é obrigatório.'
-    if (!sku) inputErrors.sku = 'SKU é obrigatório.'
     if (!slug) inputErrors.slug = 'Slug é obrigatório.'
     if (!categoryExists) inputErrors.categoryId = 'Selecione uma categoria.'
     if (!hasValidSaleType) {
@@ -279,16 +289,6 @@ function ProductFormPage() {
     }
     if (form.stockTrackingEnabled && stockInputError) {
       inputErrors.stockQuantity = stockInputError
-    }
-    if (
-      sku &&
-      products.some(
-        (product) =>
-          product.id !== editingProduct?.id &&
-          normalizeComparableText(product.sku) === normalizedSku,
-      )
-    ) {
-      inputErrors.sku = 'Este SKU já está em uso.'
     }
     if (
       slug &&
@@ -309,7 +309,7 @@ function ProductFormPage() {
 
     return {
       errors: inputErrors,
-      values: { name, sku, slug, priceCents, sortOrder },
+      values: { name, slug, priceCents, sortOrder },
     }
   }
 
@@ -325,7 +325,6 @@ function ProductFormPage() {
     const glutenStatement = form.glutenStatement.trim()
     const normalizedValues = {
       name: inputValidation.values.name,
-      sku: inputValidation.values.sku,
       slug: inputValidation.values.slug,
       categoryId: form.categoryId,
       saleType: form.saleType,
@@ -423,17 +422,17 @@ function ProductFormPage() {
               />
               <FieldError message={errors.name} />
             </label>
-            <label className="admin-form-field">
-              <span>SKU</span>
-              <input
-                type="text"
-                value={form.sku}
-                onChange={(event) => updateField('sku', event.target.value)}
-                aria-invalid={Boolean(errors.sku)}
-                readOnly={isEditMode}
-              />
-              <FieldError message={errors.sku} />
-            </label>
+            {isEditMode ? (
+              <label className="admin-form-field">
+                <span>SKU</span>
+                <input type="text" value={form.sku} readOnly />
+              </label>
+            ) : (
+              <div className="admin-form-field">
+                <span>SKU</span>
+                <span>Gerado automaticamente</span>
+              </div>
+            )}
             <label className="admin-form-field">
               <span>Slug</span>
               <input
