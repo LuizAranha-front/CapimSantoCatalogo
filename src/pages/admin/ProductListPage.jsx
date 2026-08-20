@@ -40,6 +40,7 @@ function ProductListPage() {
     error: catalogError,
     isLoading: isCatalogLoading,
     isReady: isCatalogReady,
+    canMutateCatalog,
     reloadCatalog,
     persistCatalogSnapshot,
     applyPersistedCatalogSnapshot,
@@ -55,6 +56,7 @@ function ProductListPage() {
     error: inventoryError,
     isLoading: isInventoryLoading,
     isReady: isInventoryReady,
+    canMutateInventory,
     reloadInventory,
     getInventoryRecord,
     persistInventorySnapshot,
@@ -66,8 +68,10 @@ function ProductListPage() {
   const [importError, setImportError] = useState('')
   const [pendingBackup, setPendingBackup] = useState(null)
   const [isRestoringBackup, setIsRestoringBackup] = useState(false)
+  const [activeOperation, setActiveOperation] = useState(null)
   const backupFileInputRef = useRef(null)
   const restoreInProgressRef = useRef(false)
+  const adminOperationLockRef = useRef(false)
   const sortedProducts = useMemo(
     () => sortProductsByDisplayOrder(products),
     [products],
@@ -76,31 +80,42 @@ function ProductListPage() {
     isCatalogReady &&
     !isCatalogLoading &&
     !catalogError &&
+    canMutateCatalog &&
     isInventoryReady &&
     !isInventoryLoading &&
-    !inventoryError
+    !inventoryError &&
+    canMutateInventory &&
+    !activeOperation
 
-  const handleLifecycleAction = (productId, action, confirmationMessage) => {
-    if (!canMutateAdmin) return
+  const handleLifecycleAction = async (productId, action, confirmationMessage) => {
+    if (!canMutateAdmin || adminOperationLockRef.current) return
 
     if (confirmationMessage && !window.confirm(confirmationMessage)) {
       return
     }
 
-    const result = action(productId)
+    adminOperationLockRef.current = true
+    setActiveOperation(`lifecycle:${productId}`)
 
-    if (!result.ok) {
+    try {
+      const result = await action(productId)
+
+      if (!result.ok) {
+        setActionSuccess('')
+        setActionError(result.message ?? 'Não foi possível alterar o produto.')
+        return
+      }
+
+      setActionError('')
       setActionSuccess('')
-      setActionError(result.message ?? 'Não foi possível alterar o produto.')
-      return
+    } finally {
+      adminOperationLockRef.current = false
+      setActiveOperation(null)
     }
-
-    setActionError('')
-    setActionSuccess('')
   }
 
-  const handleRestoreDefaultCatalog = () => {
-    if (!canMutateAdmin) return
+  const handleRestoreDefaultCatalog = async () => {
+    if (!canMutateAdmin || adminOperationLockRef.current) return
 
     const confirmed = window.confirm(
       'Restaurar o catálogo padrão? Todos os produtos criados e todas as alterações locais serão substituídos pelos dados padrão. Esta ação não pode ser desfeita nesta versão.',
@@ -110,24 +125,34 @@ function ProductListPage() {
       return
     }
 
-    const result = restoreDefaultCatalog()
+    adminOperationLockRef.current = true
+    setActiveOperation('restore_default')
 
-    if (!result.ok) {
-      setActionSuccess('')
-      setActionError(result.message)
-      return
+    try {
+      const result = await restoreDefaultCatalog()
+
+      if (!result.ok) {
+        setActionSuccess('')
+        setActionError(result.message)
+        return
+      }
+
+      const inventoryResult = await restoreDefaultInventory(result.products)
+
+      if (!inventoryResult.ok) {
+        setActionSuccess('')
+        setActionError(
+          `O catálogo foi restaurado, mas o estoque não foi concluído. ${inventoryResult.message}`,
+        )
+        return
+      }
+
+      setActionError('')
+      setActionSuccess('Catálogo padrão restaurado.')
+    } finally {
+      adminOperationLockRef.current = false
+      setActiveOperation(null)
     }
-
-    const inventoryResult = restoreDefaultInventory(result.products)
-
-    if (!inventoryResult.ok) {
-      setActionSuccess('')
-      setActionError(inventoryResult.message)
-      return
-    }
-
-    setActionError('')
-    setActionSuccess('Catálogo padrão restaurado.')
   }
 
   const handleExportBackup = () => {
@@ -205,8 +230,13 @@ function ProductListPage() {
     setImportError('')
   }
 
-  const handleRestoreBackup = () => {
-    if (!canMutateAdmin || !pendingBackup || restoreInProgressRef.current) {
+  const handleRestoreBackup = async () => {
+    if (
+      !canMutateAdmin ||
+      !pendingBackup ||
+      restoreInProgressRef.current ||
+      adminOperationLockRef.current
+    ) {
       return
     }
 
@@ -219,12 +249,14 @@ function ProductListPage() {
     }
 
     restoreInProgressRef.current = true
+    adminOperationLockRef.current = true
     setIsRestoringBackup(true)
+    setActiveOperation('restore_backup')
     setImportError('')
     setActionSuccess('')
 
     try {
-      const result = restoreAdministrativeBackup({
+      const result = await restoreAdministrativeBackup({
         backup: pendingBackup.backup,
         currentCatalog: { products, categories },
         currentInventoryRecords: inventoryRecords,
@@ -251,7 +283,9 @@ function ProductListPage() {
       setImportError('Não foi possível restaurar o backup.')
     } finally {
       restoreInProgressRef.current = false
+      adminOperationLockRef.current = false
       setIsRestoringBackup(false)
+      setActiveOperation(null)
     }
   }
 
@@ -327,7 +361,9 @@ function ProductListPage() {
             onClick={handleRestoreDefaultCatalog}
             disabled={!canMutateAdmin}
           >
-            Restaurar catálogo padrão
+            {activeOperation === 'restore_default'
+              ? 'Restaurando...'
+              : 'Restaurar catálogo padrão'}
           </button>
         </div>
       </header>

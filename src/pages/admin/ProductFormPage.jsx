@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useCatalog } from '../../context/CatalogContext'
 import { useInventory } from '../../context/InventoryContext'
@@ -143,6 +143,7 @@ function ProductFormPage() {
     error: catalogError,
     isLoading: isCatalogLoading,
     isReady: isCatalogReady,
+    canMutateCatalog,
     reloadCatalog,
     getProductById,
     createCategory,
@@ -153,6 +154,7 @@ function ProductFormPage() {
     error: inventoryError,
     isLoading: isInventoryLoading,
     isReady: isInventoryReady,
+    canMutateInventory,
     reloadInventory,
     getInventoryRecord,
     setTrackedInventoryForProduct,
@@ -188,6 +190,13 @@ function ProductFormPage() {
   const [newCategoryName, setNewCategoryName] = useState('')
   const [categoryError, setCategoryError] = useState('')
   const [isFormInitialized, setIsFormInitialized] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isCreatingCategoryPending, setIsCreatingCategoryPending] =
+    useState(false)
+  const [pendingInventoryProduct, setPendingInventoryProduct] = useState(null)
+  const submitLockRef = useRef(false)
+  const categoryLockRef = useRef(false)
+  const isInventoryRecovery = pendingInventoryProduct !== null
   const adminDataReady =
     isCatalogReady &&
     !isCatalogLoading &&
@@ -299,18 +308,33 @@ function ProductFormPage() {
     setCategoryError('')
   }
 
-  const handleCreateCategory = () => {
-    if (!adminDataReady) return
-
-    const result = createCategory(newCategoryName)
-
-    if (!result.ok) {
-      setCategoryError(result.message)
+  const handleCreateCategory = async () => {
+    if (
+      !adminDataReady ||
+      !canMutateCatalog ||
+      isInventoryRecovery ||
+      categoryLockRef.current
+    ) {
       return
     }
 
-    updateField('categoryId', result.category.id)
-    cancelCategoryCreation()
+    categoryLockRef.current = true
+    setIsCreatingCategoryPending(true)
+
+    try {
+      const result = await createCategory(newCategoryName)
+
+      if (!result.ok) {
+        setCategoryError(result.message)
+        return
+      }
+
+      updateField('categoryId', result.category.id)
+      cancelCategoryCreation()
+    } finally {
+      categoryLockRef.current = false
+      setIsCreatingCategoryPending(false)
+    }
   }
 
   const validateInput = () => {
@@ -359,63 +383,101 @@ function ProductFormPage() {
     }
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
 
-    if (!adminDataReady || !isFormInitialized) return
-
-    const inputValidation = validateInput()
-
-    if (Object.keys(inputValidation.errors).length > 0) {
-      setErrors(inputValidation.errors)
+    if (
+      !adminDataReady ||
+      !isFormInitialized ||
+      submitLockRef.current ||
+      (isInventoryRecovery ? !canMutateInventory : !canMutateCatalog)
+    ) {
       return
     }
 
-    const glutenStatement = form.glutenStatement.trim()
-    const normalizedValues = {
-      name: inputValidation.values.name,
-      slug: inputValidation.values.slug,
-      categoryId: form.categoryId,
-      saleType: form.saleType,
-      priceCents: inputValidation.values.priceCents,
-      isAvailable: form.isAvailable,
-      isFeatured: form.isFeatured,
-      sortOrder: inputValidation.values.sortOrder,
-      shortDescription: form.shortDescription.trim(),
-      description: form.description.trim(),
-      usageSuggestion: form.usageSuggestion.trim(),
-      properties: parseLines(form.properties),
-      cautions: parseLines(form.cautions),
-      ingredients: parseLines(form.ingredients),
-      glutenStatement,
-      imagePrimary: form.imagePrimary.trim(),
-    }
-    const result = isEditMode
-      ? updateProduct(productId, normalizedValues)
-      : createProduct(normalizedValues)
+    submitLockRef.current = true
+    setIsSubmitting(true)
 
-    if (!result.ok) {
-      setErrors(
-        result.type === 'validation'
-          ? mapDomainErrors(result.errors)
-          : { form: result.message },
-      )
-      return
-    }
+    try {
+      if (isInventoryRecovery) {
+        const inventoryResult = await setTrackedInventoryForProduct(
+          pendingInventoryProduct,
+          form.stockQuantity,
+        )
 
-    if (form.stockTrackingEnabled) {
-      const inventoryResult = setTrackedInventoryForProduct(
-        result.product,
-        form.stockQuantity,
-      )
+        if (!inventoryResult.ok) {
+          setErrors({
+            form: `O produto já foi salvo, mas o estoque ainda não foi persistido. ${inventoryResult.message}`,
+          })
+          return
+        }
 
-      if (!inventoryResult.ok) {
-        setErrors({ form: inventoryResult.message })
+        setPendingInventoryProduct(null)
+        navigate('/admin/products')
         return
       }
-    }
 
-    navigate('/admin/products')
+      const inputValidation = validateInput()
+
+      if (Object.keys(inputValidation.errors).length > 0) {
+        setErrors(inputValidation.errors)
+        return
+      }
+
+      const glutenStatement = form.glutenStatement.trim()
+      const normalizedValues = {
+        name: inputValidation.values.name,
+        slug: inputValidation.values.slug,
+        categoryId: form.categoryId,
+        saleType: form.saleType,
+        priceCents: inputValidation.values.priceCents,
+        isAvailable: form.isAvailable,
+        isFeatured: form.isFeatured,
+        sortOrder: inputValidation.values.sortOrder,
+        shortDescription: form.shortDescription.trim(),
+        description: form.description.trim(),
+        usageSuggestion: form.usageSuggestion.trim(),
+        properties: parseLines(form.properties),
+        cautions: parseLines(form.cautions),
+        ingredients: parseLines(form.ingredients),
+        glutenStatement,
+        imagePrimary: form.imagePrimary.trim(),
+      }
+      const result = isEditMode
+        ? await updateProduct(productId, normalizedValues)
+        : await createProduct(normalizedValues)
+
+      if (!result.ok) {
+        setErrors(
+          result.type === 'validation'
+            ? mapDomainErrors(result.errors)
+            : { form: result.message },
+        )
+        return
+      }
+
+      if (form.stockTrackingEnabled) {
+        setPendingInventoryProduct(result.product)
+        const inventoryResult = await setTrackedInventoryForProduct(
+          result.product,
+          form.stockQuantity,
+        )
+
+        if (!inventoryResult.ok) {
+          setErrors({
+            form: `O produto já foi salvo, mas o estoque não foi persistido. ${inventoryResult.message}`,
+          })
+          return
+        }
+
+        setPendingInventoryProduct(null)
+      }
+
+      navigate('/admin/products')
+    } finally {
+      submitLockRef.current = false
+      setIsSubmitting(false)
+    }
   }
 
   if (!adminDataReady || !isFormInitialized) {
@@ -471,13 +533,22 @@ function ProductFormPage() {
       </header>
 
       <form className="admin-product-form" onSubmit={handleSubmit} noValidate>
+        {isInventoryRecovery && (
+          <p className="admin-form-error" role="status">
+            O produto já foi persistido. Apenas o estoque pode ser ajustado e
+            reenviado nesta recuperação.
+          </p>
+        )}
         {errors.form && (
           <p className="admin-form-error" role="alert">
             {errors.form}
           </p>
         )}
 
-        <fieldset className="admin-form-section">
+        <fieldset
+          className="admin-form-section"
+          disabled={isSubmitting || isInventoryRecovery}
+        >
           <legend>Identidade</legend>
           <div className="admin-form-grid">
             {isEditMode && (
@@ -524,7 +595,10 @@ function ProductFormPage() {
           </div>
         </fieldset>
 
-        <fieldset className="admin-form-section">
+        <fieldset
+          className="admin-form-section"
+          disabled={isSubmitting || isInventoryRecovery}
+        >
           <legend>Classificação</legend>
           <div className="admin-category-control">
             <label className="admin-form-field">
@@ -585,15 +659,19 @@ function ProductFormPage() {
                   className="admin-primary-button"
                   type="button"
                   onClick={handleCreateCategory}
+                  disabled={isCreatingCategoryPending}
                 >
-                  Criar categoria
+                  {isCreatingCategoryPending ? 'Criando...' : 'Criar categoria'}
                 </button>
               </div>
             </div>
           )}
         </fieldset>
 
-        <fieldset className="admin-form-section">
+        <fieldset
+          className="admin-form-section"
+          disabled={isSubmitting || isInventoryRecovery}
+        >
           <legend>Venda</legend>
           <div className="admin-form-grid">
             {isEditMode ? (
@@ -641,7 +719,10 @@ function ProductFormPage() {
           </div>
         </fieldset>
 
-        <fieldset className="admin-form-section">
+        <fieldset
+          className="admin-form-section"
+          disabled={isSubmitting || isInventoryRecovery}
+        >
           <legend>Publicação</legend>
           <div className="admin-form-grid">
             <label className="admin-form-field">
@@ -692,7 +773,7 @@ function ProductFormPage() {
           </div>
         </fieldset>
 
-        <fieldset className="admin-form-section">
+        <fieldset className="admin-form-section" disabled={isSubmitting}>
           <legend>Estoque</legend>
           {isEditMode && !form.stockTrackingEnabled && (
             <div className="admin-stock-untracked">
@@ -732,7 +813,10 @@ function ProductFormPage() {
           )}
         </fieldset>
 
-        <fieldset className="admin-form-section">
+        <fieldset
+          className="admin-form-section"
+          disabled={isSubmitting || isInventoryRecovery}
+        >
           <legend>Conteúdo</legend>
           <div className="admin-form-grid">
             <label className="admin-form-field admin-form-field-wide">
@@ -780,7 +864,10 @@ function ProductFormPage() {
           </div>
         </fieldset>
 
-        <fieldset className="admin-form-section">
+        <fieldset
+          className="admin-form-section"
+          disabled={isSubmitting || isInventoryRecovery}
+        >
           <legend>Composição</legend>
           <div className="admin-form-grid">
             <label className="admin-form-field">
@@ -803,7 +890,10 @@ function ProductFormPage() {
           </div>
         </fieldset>
 
-        <fieldset className="admin-form-section">
+        <fieldset
+          className="admin-form-section"
+          disabled={isSubmitting || isInventoryRecovery}
+        >
           <legend>Imagem</legend>
           <label className="admin-form-field">
             <span>Caminho ou URL da imagem principal</span>
@@ -816,11 +906,23 @@ function ProductFormPage() {
         </fieldset>
 
         <div className="admin-form-actions">
-          <Link className="admin-secondary-button" to="/admin/products">
-            Cancelar
-          </Link>
-          <button className="admin-primary-button" type="submit">
-            {isEditMode ? 'Salvar alterações' : 'Salvar rascunho'}
+          {!isInventoryRecovery && (
+            <Link className="admin-secondary-button" to="/admin/products">
+              Cancelar
+            </Link>
+          )}
+          <button
+            className="admin-primary-button"
+            type="submit"
+            disabled={isSubmitting || !canMutateInventory || (!isInventoryRecovery && !canMutateCatalog)}
+          >
+            {isSubmitting
+              ? 'Salvando...'
+              : isInventoryRecovery
+                ? 'Tentar salvar estoque'
+                : isEditMode
+                  ? 'Salvar alterações'
+                  : 'Salvar rascunho'}
           </button>
         </div>
       </form>

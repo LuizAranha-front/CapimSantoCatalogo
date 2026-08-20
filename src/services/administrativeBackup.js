@@ -141,7 +141,7 @@ export function createBackupSummary(backup) {
   }
 }
 
-export function restoreAdministrativeBackup({
+export async function restoreAdministrativeBackup({
   backup,
   currentCatalog,
   currentInventoryRecords,
@@ -167,7 +167,7 @@ export function restoreAdministrativeBackup({
   let persistedCatalog
 
   try {
-    persistedCatalog = persistCatalogSnapshot(importedCatalog)
+    persistedCatalog = await persistCatalogSnapshot(importedCatalog)
   } catch {
     return { ok: false, type: 'persistence' }
   }
@@ -175,7 +175,7 @@ export function restoreAdministrativeBackup({
   let persistedInventoryRecords
 
   try {
-    persistedInventoryRecords = persistInventorySnapshot(
+    persistedInventoryRecords = await persistInventorySnapshot(
       importedInventoryRecords,
       importedCatalog.products,
     )
@@ -183,13 +183,13 @@ export function restoreAdministrativeBackup({
     let rollbackFailed = false
 
     try {
-      persistCatalogSnapshot(previousCatalog)
+      await persistCatalogSnapshot(previousCatalog)
     } catch {
       rollbackFailed = true
     }
 
     try {
-      persistInventorySnapshot(
+      await persistInventorySnapshot(
         previousInventoryRecords,
         previousCatalog.products,
       )

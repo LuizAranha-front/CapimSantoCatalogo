@@ -19,11 +19,22 @@ export function CatalogProvider({ children, repository }) {
       isLoading: true,
       isReady: false,
     })
+  const [{ isMutating, mutationOperation, mutationError }, setMutationState] =
+    useState({
+      isMutating: false,
+      mutationOperation: null,
+      mutationError: null,
+    })
   const requestIdRef = useRef(0)
   const mountedRef = useRef(false)
+  const mutationLockRef = useRef(false)
+  const readLockRef = useRef(false)
 
   const reloadCatalog = useCallback(async () => {
+    if (mutationLockRef.current) return false
+
     const requestId = ++requestIdRef.current
+    readLockRef.current = true
 
     setCatalogState((currentState) => ({
       ...currentState,
@@ -42,6 +53,8 @@ export function CatalogProvider({ children, repository }) {
         isLoading: false,
         isReady: true,
       })
+      readLockRef.current = false
+      return true
     } catch (loadError) {
       if (!mountedRef.current || requestId !== requestIdRef.current) return
 
@@ -50,6 +63,8 @@ export function CatalogProvider({ children, repository }) {
         error: loadError,
         isLoading: false,
       }))
+      readLockRef.current = false
+      return false
     }
   }, [repository])
 
@@ -59,11 +74,47 @@ export function CatalogProvider({ children, repository }) {
 
     return () => {
       mountedRef.current = false
+      readLockRef.current = false
       requestIdRef.current += 1
     }
   }, [reloadCatalog])
 
-  const canMutateCatalog = isReady && !isLoading && !error
+  const canMutateCatalog = isReady && !isLoading && !error && !isMutating
+
+  const beginCatalogMutation = useCallback(
+    (operation) => {
+      if (
+        mutationLockRef.current ||
+        readLockRef.current ||
+        !isReady ||
+        isLoading ||
+        error
+      ) {
+        return false
+      }
+
+      mutationLockRef.current = true
+      setMutationState({
+        isMutating: true,
+        mutationOperation: operation,
+        mutationError: null,
+      })
+      return true
+    },
+    [error, isLoading, isReady],
+  )
+
+  const finishCatalogMutation = useCallback((operationError = null) => {
+    mutationLockRef.current = false
+
+    if (mountedRef.current) {
+      setMutationState({
+        isMutating: false,
+        mutationOperation: null,
+        mutationError: operationError,
+      })
+    }
+  }, [])
 
   const getProductById = useCallback(
     (productId) => products.find((product) => product.id === productId),
@@ -86,13 +137,20 @@ export function CatalogProvider({ children, repository }) {
     [getCategoryById],
   )
 
-  const persistCatalogSnapshot = useCallback((catalog) => {
-    if (!canMutateCatalog) {
+  const persistCatalogSnapshot = useCallback(async (catalog) => {
+    if (!beginCatalogMutation('persist_snapshot')) {
       throw new Error('Catalog is not ready for persistence.')
     }
 
-    return repository.saveCatalog(catalog)
-  }, [canMutateCatalog, repository])
+    try {
+      const persistedCatalog = await repository.saveCatalog(catalog)
+      finishCatalogMutation()
+      return persistedCatalog
+    } catch (persistenceError) {
+      finishCatalogMutation(persistenceError)
+      throw persistenceError
+    }
+  }, [beginCatalogMutation, finishCatalogMutation, repository])
 
   const applyPersistedCatalogSnapshot = useCallback((catalog) => {
     setCatalogState((currentState) => ({
@@ -103,7 +161,7 @@ export function CatalogProvider({ children, repository }) {
   }, [])
 
   const createCategory = useCallback(
-    (name) => {
+    async (name) => {
       if (!canMutateCatalog) {
         return { ok: false, type: 'not_ready', message: 'Catálogo indisponível.' }
       }
@@ -128,19 +186,33 @@ export function CatalogProvider({ children, repository }) {
         }
       }
 
+      if (!beginCatalogMutation('create_category')) {
+        return { ok: false, type: 'busy', message: 'Catálogo ocupado.' }
+      }
+
       try {
-        const persistedCatalog = repository.saveCatalog({
+        const persistedCatalog = await repository.saveCatalog({
           products,
           categories: candidateCategories,
         })
-        setCatalogState((currentState) => ({
-          ...currentState,
-          ...persistedCatalog,
-          error: null,
-        }))
+        if (mountedRef.current) {
+          setCatalogState((currentState) => ({
+            ...currentState,
+            ...persistedCatalog,
+            error: null,
+          }))
+        }
+        finishCatalogMutation()
 
-        return { ok: true, category: candidate.category }
-      } catch {
+        return {
+          ok: true,
+          category:
+            persistedCatalog.categories.find(
+              (category) => category.id === candidate.category.id,
+            ) ?? candidate.category,
+        }
+      } catch (persistenceError) {
+        finishCatalogMutation(persistenceError)
         return {
           ok: false,
           type: 'persistence',
@@ -148,11 +220,11 @@ export function CatalogProvider({ children, repository }) {
         }
       }
     },
-    [canMutateCatalog, categories, products, repository],
+    [beginCatalogMutation, canMutateCatalog, categories, finishCatalogMutation, products, repository],
   )
 
   const createProduct = useCallback(
-    (input) => {
+    async (input) => {
       if (!canMutateCatalog) {
         return { ok: false, type: 'not_ready', message: 'Catálogo indisponível.' }
       }
@@ -275,19 +347,33 @@ export function CatalogProvider({ children, repository }) {
         }
       }
 
+      if (!beginCatalogMutation('create_product')) {
+        return { ok: false, type: 'busy', message: 'Catálogo ocupado.' }
+      }
+
       try {
-        const persistedCatalog = repository.saveCatalog({
+        const persistedCatalog = await repository.saveCatalog({
           products: candidateProducts,
           categories,
         })
-        setCatalogState((currentState) => ({
-          ...currentState,
-          ...persistedCatalog,
-          error: null,
-        }))
+        if (mountedRef.current) {
+          setCatalogState((currentState) => ({
+            ...currentState,
+            ...persistedCatalog,
+            error: null,
+          }))
+        }
+        finishCatalogMutation()
 
-        return { ok: true, product: newProduct }
-      } catch {
+        return {
+          ok: true,
+          product:
+            persistedCatalog.products.find(
+              (product) => product.id === newProduct.id,
+            ) ?? newProduct,
+        }
+      } catch (persistenceError) {
+        finishCatalogMutation(persistenceError)
         return {
           ok: false,
           type: 'persistence',
@@ -295,11 +381,11 @@ export function CatalogProvider({ children, repository }) {
         }
       }
     },
-    [canMutateCatalog, categories, products, repository],
+    [beginCatalogMutation, canMutateCatalog, categories, finishCatalogMutation, products, repository],
   )
 
   const updateProduct = useCallback(
-    (productId, changes) => {
+    async (productId, changes) => {
       if (!canMutateCatalog) {
         return { ok: false, type: 'not_ready', message: 'Catálogo indisponível.' }
       }
@@ -384,19 +470,33 @@ export function CatalogProvider({ children, repository }) {
         }
       }
 
+      if (!beginCatalogMutation('update_product')) {
+        return { ok: false, type: 'busy', message: 'Catálogo ocupado.' }
+      }
+
       try {
-        const persistedCatalog = repository.saveCatalog({
+        const persistedCatalog = await repository.saveCatalog({
           products: candidateProducts,
           categories,
         })
-        setCatalogState((currentState) => ({
-          ...currentState,
-          ...persistedCatalog,
-          error: null,
-        }))
+        if (mountedRef.current) {
+          setCatalogState((currentState) => ({
+            ...currentState,
+            ...persistedCatalog,
+            error: null,
+          }))
+        }
+        finishCatalogMutation()
 
-        return { ok: true, product: updatedProduct }
-      } catch {
+        return {
+          ok: true,
+          product:
+            persistedCatalog.products.find(
+              (product) => product.id === updatedProduct.id,
+            ) ?? updatedProduct,
+        }
+      } catch (persistenceError) {
+        finishCatalogMutation(persistenceError)
         return {
           ok: false,
           type: 'persistence',
@@ -404,11 +504,11 @@ export function CatalogProvider({ children, repository }) {
         }
       }
     },
-    [canMutateCatalog, categories, products, repository],
+    [beginCatalogMutation, canMutateCatalog, categories, finishCatalogMutation, products, repository],
   )
 
   const changeProductLifecycle = useCallback(
-    (productId, action) => {
+    async (productId, action) => {
       if (!canMutateCatalog) {
         return { ok: false, type: 'not_ready', message: 'Catálogo indisponível.' }
       }
@@ -465,19 +565,33 @@ export function CatalogProvider({ children, repository }) {
         }
       }
 
+      if (!beginCatalogMutation(`lifecycle:${action}`)) {
+        return { ok: false, type: 'busy', message: 'Catálogo ocupado.' }
+      }
+
       try {
-        const persistedCatalog = repository.saveCatalog({
+        const persistedCatalog = await repository.saveCatalog({
           products: candidateProducts,
           categories,
         })
-        setCatalogState((currentState) => ({
-          ...currentState,
-          ...persistedCatalog,
-          error: null,
-        }))
+        if (mountedRef.current) {
+          setCatalogState((currentState) => ({
+            ...currentState,
+            ...persistedCatalog,
+            error: null,
+          }))
+        }
+        finishCatalogMutation()
 
-        return { ok: true, product: transition.product }
-      } catch {
+        return {
+          ok: true,
+          product:
+            persistedCatalog.products.find(
+              (product) => product.id === transition.product.id,
+            ) ?? transition.product,
+        }
+      } catch (persistenceError) {
+        finishCatalogMutation(persistenceError)
         return {
           ok: false,
           type: 'persistence',
@@ -485,7 +599,7 @@ export function CatalogProvider({ children, repository }) {
         }
       }
     },
-    [canMutateCatalog, categories, products, repository],
+    [beginCatalogMutation, canMutateCatalog, categories, finishCatalogMutation, products, repository],
   )
 
   const publishProduct = useCallback(
@@ -512,28 +626,36 @@ export function CatalogProvider({ children, repository }) {
     [changeProductLifecycle],
   )
 
-  const restoreDefaultCatalog = useCallback(() => {
+  const restoreDefaultCatalog = useCallback(async () => {
     if (!canMutateCatalog) {
       return { ok: false, type: 'not_ready', message: 'Catálogo indisponível.' }
     }
 
+    if (!beginCatalogMutation('restore_default')) {
+      return { ok: false, type: 'busy', message: 'Catálogo ocupado.' }
+    }
+
     try {
-      const restoredCatalog = repository.resetCatalog()
-      setCatalogState((currentState) => ({
-        ...currentState,
-        ...restoredCatalog,
-        error: null,
-      }))
+      const restoredCatalog = await repository.resetCatalog()
+      if (mountedRef.current) {
+        setCatalogState((currentState) => ({
+          ...currentState,
+          ...restoredCatalog,
+          error: null,
+        }))
+      }
+      finishCatalogMutation()
 
       return { ok: true, ...restoredCatalog }
-    } catch {
+    } catch (persistenceError) {
+      finishCatalogMutation(persistenceError)
       return {
         ok: false,
         type: 'persistence',
         message: 'Não foi possível restaurar o catálogo padrão.',
       }
     }
-  }, [canMutateCatalog, repository])
+  }, [beginCatalogMutation, canMutateCatalog, finishCatalogMutation, repository])
 
   const value = useMemo(
     () => ({
@@ -543,6 +665,9 @@ export function CatalogProvider({ children, repository }) {
       isLoading,
       isReady,
       canMutateCatalog,
+      isMutating,
+      mutationOperation,
+      mutationError,
       reloadCatalog,
       getProductById,
       getProductBySlug,
@@ -566,6 +691,9 @@ export function CatalogProvider({ children, repository }) {
       isLoading,
       isReady,
       canMutateCatalog,
+      isMutating,
+      mutationOperation,
+      mutationError,
       reloadCatalog,
       getProductById,
       getProductBySlug,
