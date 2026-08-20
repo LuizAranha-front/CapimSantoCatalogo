@@ -8,17 +8,12 @@ import { getProductPublicationProblems } from '../domain/productPublication'
 import { getPriceModeForSaleType } from '../domain/productSaleType'
 import { formatProductSku, getNextProductId } from '../domain/productSku'
 import { validateCatalogData } from '../domain/productValidation'
-import {
-  getCatalog,
-  resetCatalog,
-  saveCatalog,
-} from '../repositories/localCatalogRepository'
 import { CatalogContext } from './CatalogContext'
 
-function initializeCatalog() {
+function initializeCatalog(repository) {
   try {
     return {
-      ...getCatalog(),
+      ...repository.getCatalog(),
       error: null,
     }
   } catch (error) {
@@ -30,9 +25,9 @@ function initializeCatalog() {
   }
 }
 
-export function CatalogProvider({ children }) {
+export function CatalogProvider({ children, repository }) {
   const [{ products, categories, error }, setCatalogState] =
-    useState(initializeCatalog)
+    useState(() => initializeCatalog(repository))
 
   const getProductById = useCallback(
     (productId) => products.find((product) => product.id === productId),
@@ -56,8 +51,8 @@ export function CatalogProvider({ children }) {
   )
 
   const persistCatalogSnapshot = useCallback((catalog) => {
-    return saveCatalog(catalog)
-  }, [])
+    return repository.saveCatalog(catalog)
+  }, [repository])
 
   const applyPersistedCatalogSnapshot = useCallback((catalog) => {
     setCatalogState({ ...catalog, error: null })
@@ -86,7 +81,7 @@ export function CatalogProvider({ children }) {
       }
 
       try {
-        const persistedCatalog = saveCatalog({
+        const persistedCatalog = repository.saveCatalog({
           products,
           categories: candidateCategories,
         })
@@ -101,7 +96,7 @@ export function CatalogProvider({ children }) {
         }
       }
     },
-    [categories, products],
+    [categories, products, repository],
   )
 
   const createProduct = useCallback(
@@ -225,7 +220,7 @@ export function CatalogProvider({ children }) {
       }
 
       try {
-        const persistedCatalog = saveCatalog({
+        const persistedCatalog = repository.saveCatalog({
           products: candidateProducts,
           categories,
         })
@@ -240,7 +235,7 @@ export function CatalogProvider({ children }) {
         }
       }
     },
-    [categories, products],
+    [categories, products, repository],
   )
 
   const updateProduct = useCallback(
@@ -326,7 +321,7 @@ export function CatalogProvider({ children }) {
       }
 
       try {
-        const persistedCatalog = saveCatalog({
+        const persistedCatalog = repository.saveCatalog({
           products: candidateProducts,
           categories,
         })
@@ -341,7 +336,7 @@ export function CatalogProvider({ children }) {
         }
       }
     },
-    [categories, products],
+    [categories, products, repository],
   )
 
   const changeProductLifecycle = useCallback(
@@ -399,7 +394,7 @@ export function CatalogProvider({ children }) {
       }
 
       try {
-        const persistedCatalog = saveCatalog({
+        const persistedCatalog = repository.saveCatalog({
           products: candidateProducts,
           categories,
         })
@@ -414,7 +409,7 @@ export function CatalogProvider({ children }) {
         }
       }
     },
-    [categories, products],
+    [categories, products, repository],
   )
 
   const publishProduct = useCallback(
@@ -443,7 +438,7 @@ export function CatalogProvider({ children }) {
 
   const restoreDefaultCatalog = useCallback(() => {
     try {
-      const restoredCatalog = resetCatalog()
+      const restoredCatalog = repository.resetCatalog()
       setCatalogState({ ...restoredCatalog, error: null })
 
       return { ok: true, ...restoredCatalog }
@@ -454,7 +449,7 @@ export function CatalogProvider({ children }) {
         message: 'Não foi possível restaurar o catálogo padrão.',
       }
     }
-  }, [])
+  }, [repository])
 
   const value = useMemo(
     () => ({

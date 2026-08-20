@@ -4,26 +4,21 @@ import {
   reconcileInventoryRecords,
   validateInventoryRecord,
 } from '../domain/inventory'
-import {
-  getInventory,
-  resetInventory,
-  saveInventory,
-} from '../repositories/localInventoryRepository'
 import { useCatalog } from './CatalogContext'
 import { InventoryContext } from './InventoryContext'
 
-function initializeInventory(products) {
+function initializeInventory(products, repository) {
   try {
-    return { inventoryRecords: getInventory(products), error: null }
+    return { inventoryRecords: repository.getInventory(products), error: null }
   } catch (error) {
     return { inventoryRecords: [], error }
   }
 }
 
-export function InventoryProvider({ children }) {
+export function InventoryProvider({ children, repository }) {
   const { products } = useCatalog()
   const [{ inventoryRecords, error }, setInventoryState] = useState(() =>
-    initializeInventory(products),
+    initializeInventory(products, repository),
   )
   const reconciliation = useMemo(() => {
     return error
@@ -42,12 +37,15 @@ export function InventoryProvider({ children }) {
     }
 
     try {
-      const persistedRecords = saveInventory(reconciliation.records, products)
+      const persistedRecords = repository.saveInventory(
+        reconciliation.records,
+        products,
+      )
       setInventoryState({ inventoryRecords: persistedRecords, error: null })
     } catch (persistenceError) {
       setInventoryState({ inventoryRecords: [], error: persistenceError })
     }
-  }, [error, products, reconciliation])
+  }, [error, products, reconciliation, repository])
 
   const getInventoryRecord = useCallback(
     (productId) =>
@@ -56,8 +54,8 @@ export function InventoryProvider({ children }) {
   )
 
   const persistInventorySnapshot = useCallback((records, snapshotProducts) => {
-    return saveInventory(records, snapshotProducts)
-  }, [])
+    return repository.saveInventory(records, snapshotProducts)
+  }, [repository])
 
   const applyPersistedInventorySnapshot = useCallback((records) => {
     setInventoryState({ inventoryRecords: records, error: null })
@@ -105,7 +103,7 @@ export function InventoryProvider({ children }) {
         : [...currentInventoryRecords, trackedRecord]
 
       try {
-        const persistedRecords = saveInventory(
+        const persistedRecords = repository.saveInventory(
           nextRecords,
           productsForValidation,
         )
@@ -119,12 +117,12 @@ export function InventoryProvider({ children }) {
         }
       }
     },
-    [currentInventoryRecords, products],
+    [currentInventoryRecords, products, repository],
   )
 
   const restoreDefaultInventory = useCallback((restoredProducts) => {
     try {
-      const restoredRecords = resetInventory(restoredProducts)
+      const restoredRecords = repository.resetInventory(restoredProducts)
       setInventoryState({ inventoryRecords: restoredRecords, error: null })
       return { ok: true, records: restoredRecords }
     } catch {
@@ -134,7 +132,7 @@ export function InventoryProvider({ children }) {
         message: 'O catálogo foi restaurado, mas não foi possível restaurar o estoque.',
       }
     }
-  }, [])
+  }, [repository])
 
   const value = useMemo(
     () => ({

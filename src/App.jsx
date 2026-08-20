@@ -21,6 +21,10 @@ import {
   isProductPubliclyVisible,
   isProductPurchasable,
 } from './domain/productAvailability'
+import {
+  catalogRepository,
+  inventoryRepository,
+} from './repositories'
 import { formatCurrencyFromCents } from './utils/currency'
 
 function normalizeText(value = '') {
@@ -243,8 +247,8 @@ function CatalogPage() {
 
 function App() {
   return (
-    <CatalogProvider>
-      <InventoryProvider>
+    <CatalogProvider repository={catalogRepository}>
+      <InventoryProvider repository={inventoryRepository}>
         <CartProvider>
           <Routes>
             <Route path="/" element={<CatalogPage />} />
