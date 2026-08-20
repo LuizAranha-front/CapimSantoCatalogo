@@ -62,6 +62,9 @@ function cartReducer(state, action) {
       return state.filter((item) => item.itemKey !== itemKey)
     }
 
+    case 'HYDRATE':
+      return action.payload.items
+
     case 'RECONCILE_CATALOG':
       return reconcileCartItems(state, action.payload.products)
 
@@ -71,27 +74,57 @@ function cartReducer(state, action) {
 }
 
 export function CartProvider({ children }) {
-  const { products, getProductById } = useCatalog()
-  const { getInventoryRecord } = useInventory()
-  const [cartItems, dispatch] = useReducer(
-    cartReducer,
+  const {
     products,
-    readStoredCartItems,
-  )
+    error: catalogError,
+    isLoading: isCatalogLoading,
+    isReady: isCatalogReady,
+    getProductById,
+  } = useCatalog()
+  const {
+    error: inventoryError,
+    isLoading: isInventoryLoading,
+    isReady: isInventoryReady,
+    getInventoryRecord,
+  } = useInventory()
+  const [cartItems, dispatch] = useReducer(cartReducer, [])
+  const [isHydrated, setIsHydrated] = useState(false)
   const [cartActionError, setCartActionError] = useState('')
+  const canUseCatalog = isCatalogReady && !isCatalogLoading && !catalogError
+  const canValidateInventory =
+    isInventoryReady && !isInventoryLoading && !inventoryError
 
   useEffect(() => {
+    if (!canUseCatalog || isHydrated) return
+
+    dispatch({
+      type: 'HYDRATE',
+      payload: { items: readStoredCartItems(products) },
+    })
+    setIsHydrated(true)
+  }, [canUseCatalog, isHydrated, products])
+
+  useEffect(() => {
+    if (!canUseCatalog || !isHydrated) return
+
     dispatch({
       type: 'RECONCILE_CATALOG',
       payload: { products },
     })
-  }, [products])
+  }, [canUseCatalog, isHydrated, products])
 
   useEffect(() => {
+    if (!isHydrated) return
+
     saveCartItems(cartItems)
-  }, [cartItems])
+  }, [cartItems, isHydrated])
 
   const addItem = (productId, selection) => {
+    if (!canUseCatalog || !canValidateInventory || !isHydrated) {
+      setCartActionError('Aguarde os dados do produto terminarem de carregar.')
+      return false
+    }
+
     const product = getProductById(productId)
     const inventoryRecord = getInventoryRecord(productId)
 
@@ -133,6 +166,11 @@ export function CartProvider({ children }) {
   }
 
   const increaseQuantity = (itemKey) => {
+    if (!canUseCatalog || !canValidateInventory || !isHydrated) {
+      setCartActionError('Aguarde os dados do produto terminarem de carregar.')
+      return false
+    }
+
     const item = cartItems.find((candidate) => candidate.itemKey === itemKey)
 
     if (!item) {
@@ -201,6 +239,7 @@ export function CartProvider({ children }) {
 
   const value = {
     cartItems,
+    isHydrated,
     addItem,
     increaseQuantity,
     decreaseQuantity,

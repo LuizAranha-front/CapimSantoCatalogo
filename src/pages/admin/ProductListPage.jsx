@@ -37,6 +37,10 @@ function ProductListPage() {
   const {
     products,
     categories,
+    error: catalogError,
+    isLoading: isCatalogLoading,
+    isReady: isCatalogReady,
+    reloadCatalog,
     persistCatalogSnapshot,
     applyPersistedCatalogSnapshot,
     getCategoryNameById,
@@ -48,6 +52,10 @@ function ProductListPage() {
   } = useCatalog()
   const {
     inventoryRecords,
+    error: inventoryError,
+    isLoading: isInventoryLoading,
+    isReady: isInventoryReady,
+    reloadInventory,
     getInventoryRecord,
     persistInventorySnapshot,
     applyPersistedInventorySnapshot,
@@ -64,8 +72,17 @@ function ProductListPage() {
     () => sortProductsByDisplayOrder(products),
     [products],
   )
+  const canMutateAdmin =
+    isCatalogReady &&
+    !isCatalogLoading &&
+    !catalogError &&
+    isInventoryReady &&
+    !isInventoryLoading &&
+    !inventoryError
 
   const handleLifecycleAction = (productId, action, confirmationMessage) => {
+    if (!canMutateAdmin) return
+
     if (confirmationMessage && !window.confirm(confirmationMessage)) {
       return
     }
@@ -83,6 +100,8 @@ function ProductListPage() {
   }
 
   const handleRestoreDefaultCatalog = () => {
+    if (!canMutateAdmin) return
+
     const confirmed = window.confirm(
       'Restaurar o catálogo padrão? Todos os produtos criados e todas as alterações locais serão substituídos pelos dados padrão. Esta ação não pode ser desfeita nesta versão.',
     )
@@ -112,6 +131,8 @@ function ProductListPage() {
   }
 
   const handleExportBackup = () => {
+    if (!canMutateAdmin) return
+
     try {
       const exportedAt = new Date()
       const backup = createBackupData({
@@ -185,7 +206,7 @@ function ProductListPage() {
   }
 
   const handleRestoreBackup = () => {
-    if (!pendingBackup || restoreInProgressRef.current) {
+    if (!canMutateAdmin || !pendingBackup || restoreInProgressRef.current) {
       return
     }
 
@@ -234,6 +255,31 @@ function ProductListPage() {
     }
   }
 
+  if (!isCatalogReady || !isInventoryReady) {
+    const loadError = catalogError || inventoryError
+
+    return (
+      <main className="admin-products-page">
+        <section className="empty-state" role={loadError ? 'alert' : 'status'}>
+          <h1>
+            {loadError
+              ? 'Não foi possível carregar os dados administrativos.'
+              : 'Carregando dados administrativos...'}
+          </h1>
+          {loadError && (
+            <button
+              className="admin-primary-button"
+              type="button"
+              onClick={catalogError ? reloadCatalog : reloadInventory}
+            >
+              Tentar novamente
+            </button>
+          )}
+        </section>
+      </main>
+    )
+  }
+
   return (
     <main className="admin-products-page">
       <header className="admin-products-header">
@@ -257,6 +303,7 @@ function ProductListPage() {
             className="admin-secondary-button"
             type="button"
             onClick={handleExportBackup}
+            disabled={!canMutateAdmin}
           >
             Exportar backup
           </button>
@@ -278,11 +325,29 @@ function ProductListPage() {
             className="admin-restore-button"
             type="button"
             onClick={handleRestoreDefaultCatalog}
+            disabled={!canMutateAdmin}
           >
             Restaurar catálogo padrão
           </button>
         </div>
       </header>
+
+      {!canMutateAdmin && (
+        <p className="admin-form-error admin-action-error" role="status">
+          {catalogError || inventoryError
+            ? 'Os dados podem estar desatualizados. Tente carregar novamente antes de administrar.'
+            : 'Atualizando dados administrativos...'}
+          {(catalogError || inventoryError) && (
+            <button
+              className="admin-secondary-button"
+              type="button"
+              onClick={catalogError ? reloadCatalog : reloadInventory}
+            >
+              Tentar novamente
+            </button>
+          )}
+        </p>
+      )}
 
       {actionError && (
         <p className="admin-form-error admin-action-error" role="alert">
@@ -338,7 +403,7 @@ function ProductListPage() {
               className="admin-primary-button"
               type="button"
               onClick={handleRestoreBackup}
-              disabled={isRestoringBackup}
+              disabled={isRestoringBackup || !canMutateAdmin}
             >
               {isRestoringBackup ? 'Restaurando...' : 'Restaurar backup'}
             </button>
@@ -412,6 +477,7 @@ function ProductListPage() {
                       <button
                         className="admin-lifecycle-button"
                         type="button"
+                        disabled={!canMutateAdmin}
                         onClick={() =>
                           handleLifecycleAction(product.id, publishProduct)
                         }
@@ -423,6 +489,7 @@ function ProductListPage() {
                       <button
                         className="admin-lifecycle-button"
                         type="button"
+                        disabled={!canMutateAdmin}
                         onClick={() =>
                           handleLifecycleAction(
                             product.id,
@@ -438,6 +505,7 @@ function ProductListPage() {
                       <button
                         className="admin-lifecycle-button"
                         type="button"
+                        disabled={!canMutateAdmin}
                         onClick={() =>
                           handleLifecycleAction(product.id, reactivateProduct)
                         }
@@ -449,6 +517,7 @@ function ProductListPage() {
                       <button
                         className="admin-lifecycle-button admin-archive-button"
                         type="button"
+                        disabled={!canMutateAdmin}
                         onClick={() =>
                           handleLifecycleAction(
                             product.id,

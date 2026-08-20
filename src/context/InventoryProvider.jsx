@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   getStockUnitForProduct,
   reconcileInventoryRecords,
@@ -7,24 +7,76 @@ import {
 import { useCatalog } from './CatalogContext'
 import { InventoryContext } from './InventoryContext'
 
-function initializeInventory(products, repository) {
-  try {
-    return { inventoryRecords: repository.getInventory(products), error: null }
-  } catch (error) {
-    return { inventoryRecords: [], error }
-  }
-}
-
 export function InventoryProvider({ children, repository }) {
-  const { products } = useCatalog()
-  const [{ inventoryRecords, error }, setInventoryState] = useState(() =>
-    initializeInventory(products, repository),
-  )
+  const {
+    products,
+    error: catalogError,
+    isLoading: isCatalogLoading,
+    isReady: isCatalogReady,
+  } = useCatalog()
+  const [{ inventoryRecords, error, isLoading, isReady }, setInventoryState] =
+    useState({
+      inventoryRecords: [],
+      error: null,
+      isLoading: false,
+      isReady: false,
+    })
+  const requestIdRef = useRef(0)
+  const mountedRef = useRef(false)
+  const canReadInventory =
+    isCatalogReady && !isCatalogLoading && !catalogError
+
+  const reloadInventory = useCallback(async () => {
+    if (!canReadInventory) return
+
+    const requestId = ++requestIdRef.current
+
+    setInventoryState((currentState) => ({
+      ...currentState,
+      error: null,
+      isLoading: true,
+    }))
+
+    try {
+      const loadedRecords = await repository.getInventory(products)
+
+      if (!mountedRef.current || requestId !== requestIdRef.current) return
+
+      setInventoryState({
+        inventoryRecords: loadedRecords,
+        error: null,
+        isLoading: false,
+        isReady: true,
+      })
+    } catch (loadError) {
+      if (!mountedRef.current || requestId !== requestIdRef.current) return
+
+      setInventoryState((currentState) => ({
+        ...currentState,
+        error: loadError,
+        isLoading: false,
+      }))
+    }
+  }, [canReadInventory, products, repository])
+
+  useEffect(() => {
+    mountedRef.current = true
+
+    return () => {
+      mountedRef.current = false
+      requestIdRef.current += 1
+    }
+  }, [])
+
+  useEffect(() => {
+    if (canReadInventory && !isReady) reloadInventory()
+  }, [canReadInventory, isReady, reloadInventory])
+
   const reconciliation = useMemo(() => {
-    return error
+    return error || !isReady || isLoading || !canReadInventory
       ? null
       : reconcileInventoryRecords(inventoryRecords, products)
-  }, [error, inventoryRecords, products])
+  }, [canReadInventory, error, inventoryRecords, isLoading, isReady, products])
   const currentInventoryRecords = reconciliation?.records ?? inventoryRecords
 
   useEffect(() => {
@@ -41,9 +93,16 @@ export function InventoryProvider({ children, repository }) {
         reconciliation.records,
         products,
       )
-      setInventoryState({ inventoryRecords: persistedRecords, error: null })
+      setInventoryState((currentState) => ({
+        ...currentState,
+        inventoryRecords: persistedRecords,
+        error: null,
+      }))
     } catch (persistenceError) {
-      setInventoryState({ inventoryRecords: [], error: persistenceError })
+      setInventoryState((currentState) => ({
+        ...currentState,
+        error: persistenceError,
+      }))
     }
   }, [error, products, reconciliation, repository])
 
@@ -54,15 +113,27 @@ export function InventoryProvider({ children, repository }) {
   )
 
   const persistInventorySnapshot = useCallback((records, snapshotProducts) => {
+    if (!isReady || isLoading || error) {
+      throw new Error('Inventory is not ready for persistence.')
+    }
+
     return repository.saveInventory(records, snapshotProducts)
-  }, [repository])
+  }, [error, isLoading, isReady, repository])
 
   const applyPersistedInventorySnapshot = useCallback((records) => {
-    setInventoryState({ inventoryRecords: records, error: null })
+    setInventoryState((currentState) => ({
+      ...currentState,
+      inventoryRecords: records,
+      error: null,
+    }))
   }, [])
 
   const setTrackedInventoryForProduct = useCallback(
     (product, availableQuantity) => {
+      if (!isReady || isLoading || error || !canReadInventory) {
+        return { ok: false, type: 'not_ready', message: 'Estoque indisponível.' }
+      }
+
       let stockUnit
 
       try {
@@ -107,7 +178,11 @@ export function InventoryProvider({ children, repository }) {
           nextRecords,
           productsForValidation,
         )
-        setInventoryState({ inventoryRecords: persistedRecords, error: null })
+        setInventoryState((currentState) => ({
+          ...currentState,
+          inventoryRecords: persistedRecords,
+          error: null,
+        }))
         return { ok: true, record: trackedRecord }
       } catch {
         return {
@@ -117,13 +192,21 @@ export function InventoryProvider({ children, repository }) {
         }
       }
     },
-    [currentInventoryRecords, products, repository],
+    [canReadInventory, currentInventoryRecords, error, isLoading, isReady, products, repository],
   )
 
   const restoreDefaultInventory = useCallback((restoredProducts) => {
+    if (!isReady || isLoading || error || !canReadInventory) {
+      return { ok: false, type: 'not_ready', message: 'Estoque indisponível.' }
+    }
+
     try {
       const restoredRecords = repository.resetInventory(restoredProducts)
-      setInventoryState({ inventoryRecords: restoredRecords, error: null })
+      setInventoryState((currentState) => ({
+        ...currentState,
+        inventoryRecords: restoredRecords,
+        error: null,
+      }))
       return { ok: true, records: restoredRecords }
     } catch {
       return {
@@ -132,11 +215,15 @@ export function InventoryProvider({ children, repository }) {
         message: 'O catálogo foi restaurado, mas não foi possível restaurar o estoque.',
       }
     }
-  }, [repository])
+  }, [canReadInventory, error, isLoading, isReady, repository])
 
   const value = useMemo(
     () => ({
       inventoryRecords: currentInventoryRecords,
+      error,
+      isLoading,
+      isReady,
+      reloadInventory,
       getInventoryRecord,
       persistInventorySnapshot,
       applyPersistedInventorySnapshot,
@@ -145,6 +232,10 @@ export function InventoryProvider({ children, repository }) {
     }),
     [
       currentInventoryRecords,
+      error,
+      isLoading,
+      isReady,
+      reloadInventory,
       getInventoryRecord,
       persistInventorySnapshot,
       applyPersistedInventorySnapshot,
@@ -152,17 +243,6 @@ export function InventoryProvider({ children, repository }) {
       restoreDefaultInventory,
     ],
   )
-
-  if (error || (reconciliation && reconciliation.errors.length > 0)) {
-    return (
-      <main className="catalog-page">
-        <section className="empty-state" role="alert">
-          <h1>Não foi possível carregar o estoque</h1>
-          <p>Os dados locais foram preservados. Revise o estoque antes de continuar.</p>
-        </section>
-      </main>
-    )
-  }
 
   return (
     <InventoryContext.Provider value={value}>

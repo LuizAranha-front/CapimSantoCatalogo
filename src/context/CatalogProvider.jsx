@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createCategoryCandidate } from '../domain/category'
 import {
   PRODUCT_LIFECYCLE_ACTIONS,
@@ -10,24 +10,60 @@ import { formatProductSku, getNextProductId } from '../domain/productSku'
 import { validateCatalogData } from '../domain/productValidation'
 import { CatalogContext } from './CatalogContext'
 
-function initializeCatalog(repository) {
-  try {
-    return {
-      ...repository.getCatalog(),
-      error: null,
-    }
-  } catch (error) {
-    return {
+export function CatalogProvider({ children, repository }) {
+  const [{ products, categories, error, isLoading, isReady }, setCatalogState] =
+    useState({
       products: [],
       categories: [],
-      error,
-    }
-  }
-}
+      error: null,
+      isLoading: true,
+      isReady: false,
+    })
+  const requestIdRef = useRef(0)
+  const mountedRef = useRef(false)
 
-export function CatalogProvider({ children, repository }) {
-  const [{ products, categories, error }, setCatalogState] =
-    useState(() => initializeCatalog(repository))
+  const reloadCatalog = useCallback(async () => {
+    const requestId = ++requestIdRef.current
+
+    setCatalogState((currentState) => ({
+      ...currentState,
+      error: null,
+      isLoading: true,
+    }))
+
+    try {
+      const loadedCatalog = await repository.getCatalog()
+
+      if (!mountedRef.current || requestId !== requestIdRef.current) return
+
+      setCatalogState({
+        ...loadedCatalog,
+        error: null,
+        isLoading: false,
+        isReady: true,
+      })
+    } catch (loadError) {
+      if (!mountedRef.current || requestId !== requestIdRef.current) return
+
+      setCatalogState((currentState) => ({
+        ...currentState,
+        error: loadError,
+        isLoading: false,
+      }))
+    }
+  }, [repository])
+
+  useEffect(() => {
+    mountedRef.current = true
+    reloadCatalog()
+
+    return () => {
+      mountedRef.current = false
+      requestIdRef.current += 1
+    }
+  }, [reloadCatalog])
+
+  const canMutateCatalog = isReady && !isLoading && !error
 
   const getProductById = useCallback(
     (productId) => products.find((product) => product.id === productId),
@@ -51,15 +87,27 @@ export function CatalogProvider({ children, repository }) {
   )
 
   const persistCatalogSnapshot = useCallback((catalog) => {
+    if (!canMutateCatalog) {
+      throw new Error('Catalog is not ready for persistence.')
+    }
+
     return repository.saveCatalog(catalog)
-  }, [repository])
+  }, [canMutateCatalog, repository])
 
   const applyPersistedCatalogSnapshot = useCallback((catalog) => {
-    setCatalogState({ ...catalog, error: null })
+    setCatalogState((currentState) => ({
+      ...currentState,
+      ...catalog,
+      error: null,
+    }))
   }, [])
 
   const createCategory = useCallback(
     (name) => {
+      if (!canMutateCatalog) {
+        return { ok: false, type: 'not_ready', message: 'Catálogo indisponível.' }
+      }
+
       const candidate = createCategoryCandidate(name, categories)
 
       if (!candidate.ok) {
@@ -85,7 +133,11 @@ export function CatalogProvider({ children, repository }) {
           products,
           categories: candidateCategories,
         })
-        setCatalogState({ ...persistedCatalog, error: null })
+        setCatalogState((currentState) => ({
+          ...currentState,
+          ...persistedCatalog,
+          error: null,
+        }))
 
         return { ok: true, category: candidate.category }
       } catch {
@@ -96,11 +148,15 @@ export function CatalogProvider({ children, repository }) {
         }
       }
     },
-    [categories, products, repository],
+    [canMutateCatalog, categories, products, repository],
   )
 
   const createProduct = useCallback(
     (input) => {
+      if (!canMutateCatalog) {
+        return { ok: false, type: 'not_ready', message: 'Catálogo indisponível.' }
+      }
+
       if (Object.hasOwn(input, 'sku')) {
         return {
           ok: false,
@@ -224,7 +280,11 @@ export function CatalogProvider({ children, repository }) {
           products: candidateProducts,
           categories,
         })
-        setCatalogState({ ...persistedCatalog, error: null })
+        setCatalogState((currentState) => ({
+          ...currentState,
+          ...persistedCatalog,
+          error: null,
+        }))
 
         return { ok: true, product: newProduct }
       } catch {
@@ -235,11 +295,15 @@ export function CatalogProvider({ children, repository }) {
         }
       }
     },
-    [categories, products, repository],
+    [canMutateCatalog, categories, products, repository],
   )
 
   const updateProduct = useCallback(
     (productId, changes) => {
+      if (!canMutateCatalog) {
+        return { ok: false, type: 'not_ready', message: 'Catálogo indisponível.' }
+      }
+
       const existingProduct = products.find(
         (product) => product.id === productId,
       )
@@ -325,7 +389,11 @@ export function CatalogProvider({ children, repository }) {
           products: candidateProducts,
           categories,
         })
-        setCatalogState({ ...persistedCatalog, error: null })
+        setCatalogState((currentState) => ({
+          ...currentState,
+          ...persistedCatalog,
+          error: null,
+        }))
 
         return { ok: true, product: updatedProduct }
       } catch {
@@ -336,11 +404,15 @@ export function CatalogProvider({ children, repository }) {
         }
       }
     },
-    [categories, products, repository],
+    [canMutateCatalog, categories, products, repository],
   )
 
   const changeProductLifecycle = useCallback(
     (productId, action) => {
+      if (!canMutateCatalog) {
+        return { ok: false, type: 'not_ready', message: 'Catálogo indisponível.' }
+      }
+
       const existingProduct = products.find(
         (product) => product.id === productId,
       )
@@ -398,7 +470,11 @@ export function CatalogProvider({ children, repository }) {
           products: candidateProducts,
           categories,
         })
-        setCatalogState({ ...persistedCatalog, error: null })
+        setCatalogState((currentState) => ({
+          ...currentState,
+          ...persistedCatalog,
+          error: null,
+        }))
 
         return { ok: true, product: transition.product }
       } catch {
@@ -409,7 +485,7 @@ export function CatalogProvider({ children, repository }) {
         }
       }
     },
-    [categories, products, repository],
+    [canMutateCatalog, categories, products, repository],
   )
 
   const publishProduct = useCallback(
@@ -437,9 +513,17 @@ export function CatalogProvider({ children, repository }) {
   )
 
   const restoreDefaultCatalog = useCallback(() => {
+    if (!canMutateCatalog) {
+      return { ok: false, type: 'not_ready', message: 'Catálogo indisponível.' }
+    }
+
     try {
       const restoredCatalog = repository.resetCatalog()
-      setCatalogState({ ...restoredCatalog, error: null })
+      setCatalogState((currentState) => ({
+        ...currentState,
+        ...restoredCatalog,
+        error: null,
+      }))
 
       return { ok: true, ...restoredCatalog }
     } catch {
@@ -449,12 +533,17 @@ export function CatalogProvider({ children, repository }) {
         message: 'Não foi possível restaurar o catálogo padrão.',
       }
     }
-  }, [repository])
+  }, [canMutateCatalog, repository])
 
   const value = useMemo(
     () => ({
       products,
       categories,
+      error,
+      isLoading,
+      isReady,
+      canMutateCatalog,
+      reloadCatalog,
       getProductById,
       getProductBySlug,
       getCategoryById,
@@ -473,6 +562,11 @@ export function CatalogProvider({ children, repository }) {
     [
       products,
       categories,
+      error,
+      isLoading,
+      isReady,
+      canMutateCatalog,
+      reloadCatalog,
       getProductById,
       getProductBySlug,
       getCategoryById,
@@ -489,20 +583,6 @@ export function CatalogProvider({ children, repository }) {
       restoreDefaultCatalog,
     ],
   )
-
-  if (error) {
-    return (
-      <main className="catalog-page">
-        <section className="empty-state" role="alert">
-          <h1>Não foi possível carregar o catálogo</h1>
-          <p>
-            Os dados locais foram preservados. Limpe ou restaure o catálogo
-            local antes de tentar novamente.
-          </p>
-        </section>
-      </main>
-    )
-  }
 
   return (
     <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>

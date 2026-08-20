@@ -13,7 +13,14 @@ import { buildCartMessage } from '../utils/cartMessage'
 import { formatCurrencyFromCents } from '../utils/currency'
 
 function CartPage() {
-  const { products, getProductById } = useCatalog()
+  const {
+    products,
+    error: catalogError,
+    isLoading: isCatalogLoading,
+    isReady: isCatalogReady,
+    reloadCatalog,
+    getProductById,
+  } = useCatalog()
   const {
     cartItems,
     increaseQuantity,
@@ -21,13 +28,51 @@ function CartPage() {
     removeItem,
     cartTotalCents,
     cartActionError,
+    isHydrated: isCartHydrated,
   } = useCart()
-  const { inventoryRecords, getInventoryRecord } = useInventory()
+  const {
+    inventoryRecords,
+    error: inventoryError,
+    isLoading: isInventoryLoading,
+    isReady: isInventoryReady,
+    reloadInventory,
+    getInventoryRecord,
+  } = useInventory()
   const [orderNote, setOrderNote] = useState('')
 
   const hasPhone = Boolean(
     WHATSAPP_STORE_CONFIG.phone && String(WHATSAPP_STORE_CONFIG.phone).trim(),
   )
+  const dataReady =
+    isCatalogReady &&
+    !isCatalogLoading &&
+    !catalogError &&
+    isInventoryReady &&
+    !isInventoryLoading &&
+    !inventoryError &&
+    isCartHydrated
+
+  if (!isCatalogReady || !isInventoryReady || !isCartHydrated) {
+    const loadError = catalogError || inventoryError
+
+    return (
+      <main className="cart-page">
+        <section className="cart-empty" role={loadError ? 'alert' : 'status'}>
+          <h1>{loadError ? 'Não foi possível carregar o carrinho.' : 'Carregando carrinho...'}</h1>
+          {loadError && (
+            <button
+              className="primary-button"
+              type="button"
+              onClick={catalogError ? reloadCatalog : reloadInventory}
+            >
+              Tentar novamente
+            </button>
+          )}
+        </section>
+      </main>
+    )
+  }
+
   const inventoryIssues = getCartInventoryIssues(
     cartItems,
     products,
@@ -49,6 +94,7 @@ function CartPage() {
   const handleFinalizeWhatsApp = () => {
     if (
       cartItems.length === 0 ||
+      !dataReady ||
       !hasPhone ||
       hasUnpurchasableItems ||
       hasInventoryIssues
@@ -83,6 +129,25 @@ function CartPage() {
           Continuar comprando
         </Link>
       </div>
+
+      {!dataReady && (
+        <section className="cart-empty" role="status">
+          <p>
+            {catalogError || inventoryError
+              ? 'Os dados do carrinho podem estar desatualizados.'
+              : 'Atualizando dados do carrinho...'}
+          </p>
+          {(catalogError || inventoryError) && (
+            <button
+              className="primary-button"
+              type="button"
+              onClick={catalogError ? reloadCatalog : reloadInventory}
+            >
+              Tentar novamente
+            </button>
+          )}
+        </section>
+      )}
 
       {cartItems.length === 0 && (
         <section className="cart-empty">
@@ -188,7 +253,7 @@ function CartPage() {
                         className="quantity-button"
                         onClick={() => increaseQuantity(item.itemKey)}
                         aria-label="Aumentar quantidade"
-                        disabled={!isPurchasable || !canIncrease}
+                        disabled={!dataReady || !isPurchasable || !canIncrease}
                       >
                         +
                       </button>
@@ -254,6 +319,7 @@ function CartPage() {
                   onClick={handleFinalizeWhatsApp}
                   disabled={
                     cartItems.length === 0 ||
+                    !dataReady ||
                     !hasPhone ||
                     hasUnpurchasableItems ||
                     hasInventoryIssues

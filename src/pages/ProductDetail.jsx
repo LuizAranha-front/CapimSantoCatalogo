@@ -15,7 +15,14 @@ import UnitPurchaseControls from '../components/UnitPurchaseControls'
 
 function ProductDetail() {
   const { slug } = useParams()
-  const { getProductBySlug, getCategoryNameById } = useCatalog()
+  const {
+    error: catalogError,
+    isLoading: isCatalogLoading,
+    isReady: isCatalogReady,
+    reloadCatalog,
+    getProductBySlug,
+    getCategoryNameById,
+  } = useCatalog()
   const product = getProductBySlug(slug)
   const {
     addItem,
@@ -23,7 +30,13 @@ function ProductDetail() {
     cartActionError,
     clearCartActionError,
   } = useCart()
-  const { getInventoryRecord } = useInventory()
+  const {
+    error: inventoryError,
+    isLoading: isInventoryLoading,
+    isReady: isInventoryReady,
+    reloadInventory,
+    getInventoryRecord,
+  } = useInventory()
 
   const [selectedWeight, setSelectedWeight] = useState(BULK_SALE_CONFIG.minWeightGrams)
   const [showCustomWeight, setShowCustomWeight] = useState(false)
@@ -54,6 +67,21 @@ function ProductDetail() {
     }
   }, [isModalOpen])
 
+  if (!isCatalogReady) {
+    return (
+      <main className="product-detail-page">
+        <section className="product-not-found" role={catalogError ? 'alert' : 'status'}>
+          <h1>{catalogError ? 'Não foi possível carregar o catálogo.' : 'Carregando produto...'}</h1>
+          {catalogError && (
+            <button className="primary-button" type="button" onClick={reloadCatalog}>
+              Tentar novamente
+            </button>
+          )}
+        </section>
+      </main>
+    )
+  }
+
   if (!product || !isProductPubliclyVisible(product)) {
     return (
       <main className="product-detail-page">
@@ -74,7 +102,13 @@ function ProductDetail() {
   const hasValidUnitPrice =
     product.saleType === 'unit' && product.pricePolicy.mode === 'per_unit'
   const inventoryRecord = getInventoryRecord(product.id)
-  const isPurchasable = isProductPurchasable(product, inventoryRecord)
+  const canUseInventory =
+    isInventoryReady && !isInventoryLoading && !inventoryError
+  const purchaseDataReady =
+    canUseInventory && !isCatalogLoading && !catalogError
+  const isPurchasable =
+    purchaseDataReady &&
+    isProductPurchasable(product, inventoryRecord)
   const categoryName = getCategoryNameById(product.categoryId)
 
   const selectedWeightValue = showCustomWeight
@@ -239,7 +273,25 @@ function ProductDetail() {
 
             <p className="detail-description">{product.description}</p>
 
-            {!isPurchasable && (
+            {!purchaseDataReady && (
+              <div className="detail-unavailable-notice" role="status">
+                <p>
+                  {catalogError || inventoryError
+                    ? 'Não foi possível atualizar a disponibilidade.'
+                    : 'Carregando disponibilidade...'}
+                </p>
+                {(catalogError || inventoryError) && (
+                  <button
+                    type="button"
+                    onClick={catalogError ? reloadCatalog : reloadInventory}
+                  >
+                    Tentar novamente
+                  </button>
+                )}
+              </div>
+            )}
+
+            {purchaseDataReady && !isPurchasable && (
               <p className="detail-unavailable-notice">Indisponível</p>
             )}
 
@@ -405,6 +457,7 @@ function ProductDetail() {
                 onAdd={handleAddUnitToCart}
                 onSelectionChange={clearCartActionError}
                 canSelectQuantity={(quantity) =>
+                  canUseInventory &&
                   canAddCartSelection({
                     cartItems,
                     product,

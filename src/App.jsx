@@ -35,9 +35,23 @@ function normalizeText(value = '') {
 }
 
 function CatalogPage() {
-  const { products, categories, getCategoryNameById } = useCatalog()
-  const { getInventoryRecord } = useInventory()
-  const { cartTotalQuantity } = useCart()
+  const {
+    products,
+    categories,
+    error: catalogError,
+    isLoading: isCatalogLoading,
+    isReady: isCatalogReady,
+    reloadCatalog,
+    getCategoryNameById,
+  } = useCatalog()
+  const {
+    error: inventoryError,
+    isLoading: isInventoryLoading,
+    isReady: isInventoryReady,
+    reloadInventory,
+    getInventoryRecord,
+  } = useInventory()
+  const { cartTotalQuantity, isHydrated: isCartHydrated } = useCart()
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategoryId, setSelectedCategoryId] = useState('all')
 
@@ -77,6 +91,36 @@ function CatalogPage() {
     return sortProductsByDisplayOrder(matchingProducts)
   }, [products, selectedCategoryId, normalizedSearchTerm])
 
+  if (!isCatalogReady) {
+    return (
+      <main className="catalog-page">
+        <section className="empty-state" role={catalogError ? 'alert' : 'status'}>
+          <h1>{catalogError ? 'Não foi possível carregar o catálogo.' : 'Carregando produtos...'}</h1>
+          {catalogError && (
+            <button className="primary-button" type="button" onClick={reloadCatalog}>
+              Tentar novamente
+            </button>
+          )}
+        </section>
+      </main>
+    )
+  }
+
+  if (!isInventoryReady) {
+    return (
+      <main className="catalog-page">
+        <section className="empty-state" role={inventoryError ? 'alert' : 'status'}>
+          <h1>{inventoryError ? 'Não foi possível carregar o estoque.' : 'Carregando disponibilidade...'}</h1>
+          {inventoryError && (
+            <button className="primary-button" type="button" onClick={reloadInventory}>
+              Tentar novamente
+            </button>
+          )}
+        </section>
+      </main>
+    )
+  }
+
   return (
     <main className="catalog-page">
       <header className="catalog-header">
@@ -90,11 +134,31 @@ function CatalogPage() {
           <span className="cart-icon" aria-hidden="true">
             🛒
           </span>
-          <span className="cart-count">{cartTotalQuantity}</span>
+          <span className="cart-count">
+            {isCartHydrated ? cartTotalQuantity : '…'}
+          </span>
         </Link>
       </header>
 
       <section className="catalog-content">
+        {(isCatalogLoading || catalogError || isInventoryLoading || inventoryError) && (
+          <section className="empty-state" role="status">
+            <p>
+              {catalogError || inventoryError
+                ? 'Os dados exibidos podem estar desatualizados.'
+                : 'Atualizando dados...'}
+            </p>
+            {(catalogError || inventoryError) && (
+              <button
+                className="primary-button"
+                type="button"
+                onClick={catalogError ? reloadCatalog : reloadInventory}
+              >
+                Tentar novamente
+              </button>
+            )}
+          </section>
+        )}
         <section className="search-section">
           <label className="search-label" htmlFor="product-search">
             <span className="visually-hidden">Pesquisa de produtos</span>

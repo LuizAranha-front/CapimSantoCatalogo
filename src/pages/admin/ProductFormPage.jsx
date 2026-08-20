@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useCatalog } from '../../context/CatalogContext'
 import { useInventory } from '../../context/InventoryContext'
@@ -140,12 +140,23 @@ function ProductFormPage() {
   const {
     products,
     categories,
+    error: catalogError,
+    isLoading: isCatalogLoading,
+    isReady: isCatalogReady,
+    reloadCatalog,
     getProductById,
     createCategory,
     createProduct,
     updateProduct,
   } = useCatalog()
-  const { getInventoryRecord, setTrackedInventoryForProduct } = useInventory()
+  const {
+    error: inventoryError,
+    isLoading: isInventoryLoading,
+    isReady: isInventoryReady,
+    reloadInventory,
+    getInventoryRecord,
+    setTrackedInventoryForProduct,
+  } = useInventory()
   const navigate = useNavigate()
   const isEditMode = routeId !== undefined
   const productId = Number(routeId)
@@ -176,9 +187,43 @@ function ProductFormPage() {
   const [isCreatingCategory, setIsCreatingCategory] = useState(false)
   const [newCategoryName, setNewCategoryName] = useState('')
   const [categoryError, setCategoryError] = useState('')
+  const [isFormInitialized, setIsFormInitialized] = useState(false)
+  const adminDataReady =
+    isCatalogReady &&
+    !isCatalogLoading &&
+    !catalogError &&
+    isInventoryReady &&
+    !isInventoryLoading &&
+    !inventoryError
   const isSlugReadOnly = Boolean(
     isEditMode && editingProduct?.status !== 'draft',
   )
+
+  useEffect(() => {
+    if (!adminDataReady || isFormInitialized) return
+
+    setForm(
+      createInitialForm(
+        editingProduct,
+        suggestedSortOrder,
+        editingInventoryRecord,
+      ),
+    )
+    setIsSlugManual(
+      Boolean(
+        editingProduct &&
+          (editingProduct.status !== 'draft' ||
+            editingProduct.slug !== createSlug(editingProduct.name)),
+      ),
+    )
+    setIsFormInitialized(true)
+  }, [
+    adminDataReady,
+    editingInventoryRecord,
+    editingProduct,
+    isFormInitialized,
+    suggestedSortOrder,
+  ])
 
   const updateField = (field, value) => {
     setForm((currentForm) => ({ ...currentForm, [field]: value }))
@@ -255,6 +300,8 @@ function ProductFormPage() {
   }
 
   const handleCreateCategory = () => {
+    if (!adminDataReady) return
+
     const result = createCategory(newCategoryName)
 
     if (!result.ok) {
@@ -314,6 +361,9 @@ function ProductFormPage() {
 
   const handleSubmit = (event) => {
     event.preventDefault()
+
+    if (!adminDataReady || !isFormInitialized) return
+
     const inputValidation = validateInput()
 
     if (Object.keys(inputValidation.errors).length > 0) {
@@ -366,6 +416,31 @@ function ProductFormPage() {
     }
 
     navigate('/admin/products')
+  }
+
+  if (!adminDataReady || !isFormInitialized) {
+    const loadError = catalogError || inventoryError
+
+    return (
+      <main className="admin-products-page">
+        <section className="admin-product-not-found" role={loadError ? 'alert' : 'status'}>
+          <h1>
+            {loadError
+              ? 'Não foi possível carregar os dados do produto.'
+              : 'Carregando dados do produto...'}
+          </h1>
+          {loadError && (
+            <button
+              className="admin-primary-button"
+              type="button"
+              onClick={catalogError ? reloadCatalog : reloadInventory}
+            >
+              Tentar novamente
+            </button>
+          )}
+        </section>
+      </main>
+    )
   }
 
   if (isEditMode && !editingProduct) {
