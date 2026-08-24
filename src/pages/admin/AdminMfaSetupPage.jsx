@@ -1,0 +1,172 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext.jsx'
+import {
+  ADMIN_AUTH_FLOW,
+  getAdminAuthFlow,
+  getSafeTotpQrSource,
+} from '../../domain/adminAuthFlow.js'
+import './AdminAuthPages.css'
+
+function AdminMfaSetupPage() {
+  const auth = useAuth()
+  const navigate = useNavigate()
+  const [code, setCode] = useState('')
+  const [pageError, setPageError] = useState('')
+  const factorLoadStartedRef = useRef(false)
+  const lastDestinationRef = useRef(null)
+  const flow = getAdminAuthFlow(auth, auth.mfa)
+  const enrollment = auth.mfa.enrollment
+  const qrSource = getSafeTotpQrSource(enrollment?.setup?.qrCode)
+  const clearMfaFlow = auth.clearMfaFlow
+
+  useEffect(() => () => clearMfaFlow(), [clearMfaFlow])
+
+  useEffect(() => {
+    if (auth.mfa.factorsLoaded || !auth.isAuthenticated) {
+      factorLoadStartedRef.current = false
+    }
+
+    if (
+      auth.isAuthenticated &&
+      auth.assuranceLevel?.currentLevel === 'aal1' &&
+      !auth.mfa.factorsLoaded &&
+      !auth.mfa.isLoading &&
+      !auth.mfa.error &&
+      !factorLoadStartedRef.current
+    ) {
+      factorLoadStartedRef.current = true
+      void auth.loadMfaFactors().catch(() => {
+        setPageError('Não foi possível verificar os fatores de autenticação.')
+      })
+    }
+  }, [auth])
+
+  useEffect(() => {
+    const destination = {
+      [ADMIN_AUTH_FLOW.LOGIN]: '/admin/login',
+      [ADMIN_AUTH_FLOW.ADMIN]: '/admin/products',
+      [ADMIN_AUTH_FLOW.MFA_CHALLENGE]: '/admin/mfa',
+      [ADMIN_AUTH_FLOW.UNAUTHORIZED]: '/admin/unauthorized',
+    }[flow]
+
+    if (!destination || lastDestinationRef.current === destination) return
+    lastDestinationRef.current = destination
+    navigate(destination, { replace: true })
+  }, [flow, navigate])
+
+  const beginEnrollment = async () => {
+    if (auth.mfa.isMutating) return
+    setPageError('')
+    try {
+      await auth.beginTotpEnrollment()
+    } catch {
+      setPageError('Não foi possível iniciar a configuração do autenticador.')
+    }
+  }
+
+  const handleVerify = async (event) => {
+    event.preventDefault()
+    if (auth.mfa.isMutating || !enrollment) return
+    setPageError('')
+    try {
+      await auth.beginTotpChallenge(enrollment.factor.id)
+      await auth.verifyTotp(code)
+    } catch {
+      setPageError('Não foi possível confirmar o código informado.')
+    } finally {
+      setCode('')
+    }
+  }
+
+  const handleLogout = async () => {
+    setCode('')
+    clearMfaFlow()
+    try {
+      await auth.signOut()
+    } catch {
+      setPageError('Não foi possível encerrar a sessão.')
+    }
+  }
+
+  if (flow === ADMIN_AUTH_FLOW.UNAVAILABLE) {
+    return (
+      <main className="admin-auth-page">
+        <section className="admin-auth-card" role="status">
+          <h1>Autenticação indisponível</h1>
+          <p>Este ambiente não está preparado para configurar autenticação em duas etapas.</p>
+        </section>
+      </main>
+    )
+  }
+
+  return (
+    <main className="admin-auth-page">
+      <section className="admin-auth-card">
+        <h1>Configurar autenticador</h1>
+        <p>Use um aplicativo autenticador para adicionar a verificação em duas etapas.</p>
+
+        {!enrollment && (
+          <button
+            className="admin-auth-primary"
+            type="button"
+            disabled={auth.mfa.isMutating || flow === ADMIN_AUTH_FLOW.LOADING}
+            onClick={beginEnrollment}
+          >
+            {auth.mfa.mutationOperation === 'enroll_totp'
+              ? 'Iniciando...'
+              : 'Configurar autenticador'}
+          </button>
+        )}
+
+        {enrollment && (
+          <div className="admin-auth-setup">
+            {qrSource ? (
+              <img className="admin-auth-qr" src={qrSource} alt="QR code para configurar o autenticador" />
+            ) : (
+              <p className="admin-auth-notice" role="status">
+                O QR code não está disponível em um formato seguro.
+              </p>
+            )}
+
+            <form className="admin-auth-form" onSubmit={handleVerify}>
+              <label htmlFor="admin-mfa-setup-code">Código do autenticador</label>
+              <input
+                id="admin-mfa-setup-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                value={code}
+                disabled={auth.mfa.isMutating}
+                onChange={(event) => setCode(event.target.value)}
+                aria-describedby={pageError ? 'admin-mfa-setup-error' : undefined}
+                required
+              />
+              <button className="admin-auth-primary" type="submit" disabled={auth.mfa.isMutating}>
+                {auth.mfa.mutationOperation === 'verify_totp' ? 'Confirmando...' : 'Confirmar código'}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {(pageError || auth.mfa.error) && (
+          <p id="admin-mfa-setup-error" className="admin-auth-error" role="alert">
+            {pageError || 'Não foi possível concluir a verificação.'}
+          </p>
+        )}
+
+        <div className="admin-auth-secondary-actions">
+          <button type="button" onClick={() => { setCode(''); clearMfaFlow(); navigate('/') }}>
+            Cancelar
+          </button>
+          <button type="button" disabled={auth.isMutating} onClick={handleLogout}>
+            Sair
+          </button>
+        </div>
+      </section>
+    </main>
+  )
+}
+
+export default AdminMfaSetupPage

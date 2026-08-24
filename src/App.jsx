@@ -5,6 +5,10 @@ import ProductDetail from './pages/ProductDetail'
 import CartPage from './pages/CartPage'
 import ProductFormPage from './pages/admin/ProductFormPage'
 import ProductListPage from './pages/admin/ProductListPage'
+import AdminLoginPage from './pages/admin/AdminLoginPage'
+import AdminMfaPage from './pages/admin/AdminMfaPage'
+import AdminMfaSetupPage from './pages/admin/AdminMfaSetupPage'
+import AdminUnauthorizedPage from './pages/admin/AdminUnauthorizedPage'
 import { useCatalog } from './context/CatalogContext'
 import { CatalogProvider } from './context/CatalogProvider'
 import { useCart } from './context/CartContext'
@@ -321,6 +325,10 @@ function App() {
             <Route path="/admin/products" element={<ProductListPage />} />
             <Route path="/admin/products/new" element={<ProductFormPage />} />
             <Route path="/admin/products/:id" element={<ProductFormPage />} />
+            <Route path="/admin/login" element={<AdminLoginPage />} />
+            <Route path="/admin/mfa/setup" element={<AdminMfaSetupPage />} />
+            <Route path="/admin/mfa" element={<AdminMfaPage />} />
+            <Route path="/admin/unauthorized" element={<AdminUnauthorizedPage />} />
           </Routes>
         </CartProvider>
       </InventoryProvider>

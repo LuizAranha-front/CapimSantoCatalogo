@@ -143,8 +143,10 @@ test('listar fatores e iniciar enrollment sem sessão são rejeitados', async ()
 test('fatores são allowlisted e distinguem verified de unverified', async () => {
   const harness = createHarness()
   harness.controller.start()
+  assert.equal(harness.controller.getState().factorsLoaded, false)
   await harness.controller.loadMfaFactors()
 
+  assert.equal(harness.controller.getState().factorsLoaded, true)
   assert.deepEqual(harness.controller.getState().factors.map((factor) => ({
     id: factor.id,
     isVerified: factor.isVerified,
@@ -155,6 +157,61 @@ test('fatores são allowlisted e distinguem verified de unverified', async () =>
   assert.equal(Object.hasOwn(harness.controller.getState().factors[0], 'ignored'), false)
   assert.equal(harness.getAuthState().assuranceLevel.currentLevel, 'aal1')
   assert.equal(harness.getAuthState().canAccessAdminUi, false)
+  harness.controller.stop()
+})
+
+test('listagem vazia conclui factorsLoaded sem inventar fatores', async () => {
+  const harness = createHarness()
+  harness.repository.listFactors = async () => []
+  harness.controller.start()
+  await harness.controller.loadMfaFactors()
+
+  assert.equal(harness.controller.getState().factorsLoaded, true)
+  assert.deepEqual(harness.controller.getState().factors, [])
+  harness.controller.stop()
+})
+
+test('erro de listagem mantém factorsLoaded false', async () => {
+  const harness = createHarness()
+  harness.repository.listFactors = async () => {
+    throw Object.assign(new Error('synthetic list failure'), { code: 'LIST_FAILED' })
+  }
+  harness.controller.start()
+  await assert.rejects(harness.controller.loadMfaFactors())
+
+  assert.equal(harness.controller.getState().factorsLoaded, false)
+  assert.deepEqual(harness.controller.getState().factors, [])
+  harness.controller.stop()
+})
+
+test('troca de usuário e sign-out zeram factorsLoaded', async () => {
+  const harness = createHarness()
+  harness.controller.start()
+  await harness.controller.loadMfaFactors()
+  assert.equal(harness.controller.getState().factorsLoaded, true)
+
+  harness.setAuthState(authStateFor('user-b'))
+  assert.equal(harness.controller.getState().factorsLoaded, false)
+  await harness.controller.loadMfaFactors()
+  assert.equal(harness.controller.getState().factorsLoaded, true)
+
+  harness.setAuthState(authStateFor(null))
+  assert.equal(harness.controller.getState().factorsLoaded, false)
+  harness.controller.stop()
+})
+
+test('listagem stale do usuário A não marca fatores do usuário B', async () => {
+  const listResult = deferred()
+  const harness = createHarness()
+  harness.repository.listFactors = () => listResult.promise
+  harness.controller.start()
+  const pending = harness.controller.loadMfaFactors()
+
+  harness.setAuthState(authStateFor('user-b'))
+  listResult.resolve([{ id: 'stale-factor', factorType: 'totp', status: 'verified' }])
+  assert.equal(await pending, false)
+  assert.equal(harness.controller.getState().factorsLoaded, false)
+  assert.deepEqual(harness.controller.getState().factors, [])
   harness.controller.stop()
 })
 

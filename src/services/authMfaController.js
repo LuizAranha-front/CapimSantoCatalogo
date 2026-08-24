@@ -139,8 +139,13 @@ export function createAuthMfaController({
     let operation
     try {
       operation = beginOperation('load_factors', { isLoading: true })
+      publish({ ...state, factorsLoaded: false })
       const factors = await repository.listFactors()
-      return finishOperation(operation, { ...state, factors })
+      return finishOperation(operation, {
+        ...state,
+        factors,
+        factorsLoaded: true,
+      })
     } catch (error) {
       if (operation) failOperation(operation, error, 'MFA_FACTORS_LOAD_FAILED')
       throw error

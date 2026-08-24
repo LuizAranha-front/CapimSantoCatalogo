@@ -41,6 +41,7 @@ function normalizeEnrollment(enrollment) {
 export function createInitialMfaState(overrides = {}) {
   return deriveMfaState({
     factors: [],
+    factorsLoaded: false,
     enrollment: null,
     challenge: null,
     isLoading: false,
@@ -56,6 +57,7 @@ export function deriveMfaState(input) {
     factors: Array.isArray(input.factors)
       ? input.factors.map(normalizeFactor).filter(Boolean)
       : [],
+    factorsLoaded: input.factorsLoaded === true,
     enrollment: normalizeEnrollment(input.enrollment),
     challenge:
       typeof input.challenge?.factorId === 'string' &&
