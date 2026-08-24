@@ -1,21 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import {
   ADMIN_AUTH_FLOW,
+  getAdminAuthDestination,
   getAdminAuthFlow,
+  getSafeAdminReturnPath,
   getSafeTotpQrSource,
 } from '../../domain/adminAuthFlow.js'
 import './AdminAuthPages.css'
 
 function AdminMfaSetupPage() {
   const auth = useAuth()
+  const location = useLocation()
   const navigate = useNavigate()
   const [code, setCode] = useState('')
   const [pageError, setPageError] = useState('')
   const factorLoadStartedRef = useRef(false)
   const lastDestinationRef = useRef(null)
   const flow = getAdminAuthFlow(auth, auth.mfa)
+  const adminReturnTo = getSafeAdminReturnPath(location.state?.adminReturnTo)
   const enrollment = auth.mfa.enrollment
   const qrSource = getSafeTotpQrSource(enrollment?.setup?.qrCode)
   const clearMfaFlow = auth.clearMfaFlow
@@ -43,17 +47,12 @@ function AdminMfaSetupPage() {
   }, [auth])
 
   useEffect(() => {
-    const destination = {
-      [ADMIN_AUTH_FLOW.LOGIN]: '/admin/login',
-      [ADMIN_AUTH_FLOW.ADMIN]: '/admin/products',
-      [ADMIN_AUTH_FLOW.MFA_CHALLENGE]: '/admin/mfa',
-      [ADMIN_AUTH_FLOW.UNAUTHORIZED]: '/admin/unauthorized',
-    }[flow]
-
-    if (!destination || lastDestinationRef.current === destination) return
-    lastDestinationRef.current = destination
-    navigate(destination, { replace: true })
-  }, [flow, navigate])
+    const destination = getAdminAuthDestination(flow, adminReturnTo)
+    const navigationKey = destination && `${destination}|${adminReturnTo}`
+    if (!destination || lastDestinationRef.current === navigationKey) return
+    lastDestinationRef.current = navigationKey
+    navigate(destination, { replace: true, state: { adminReturnTo } })
+  }, [adminReturnTo, flow, navigate])
 
   const beginEnrollment = async () => {
     if (auth.mfa.isMutating) return

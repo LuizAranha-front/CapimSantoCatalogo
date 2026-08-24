@@ -1,21 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import {
   ADMIN_AUTH_FLOW,
+  getAdminAuthDestination,
   getAdminAuthFlow,
+  getSafeAdminReturnPath,
 } from '../../domain/adminAuthFlow.js'
 import './AdminAuthPages.css'
 
-const DESTINATIONS = {
-  [ADMIN_AUTH_FLOW.ADMIN]: '/admin/products',
-  [ADMIN_AUTH_FLOW.MFA_SETUP]: '/admin/mfa/setup',
-  [ADMIN_AUTH_FLOW.MFA_CHALLENGE]: '/admin/mfa',
-  [ADMIN_AUTH_FLOW.UNAUTHORIZED]: '/admin/unauthorized',
-}
-
 function AdminLoginPage() {
   const auth = useAuth()
+  const location = useLocation()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -23,6 +19,7 @@ function AdminLoginPage() {
   const factorsRequestUserRef = useRef(null)
   const lastDestinationRef = useRef(null)
   const flow = getAdminAuthFlow(auth, auth.mfa)
+  const adminReturnTo = getSafeAdminReturnPath(location.state?.adminReturnTo)
 
   useEffect(() => {
     const userId = auth.user?.id
@@ -46,11 +43,12 @@ function AdminLoginPage() {
   }, [auth])
 
   useEffect(() => {
-    const destination = DESTINATIONS[flow]
-    if (!destination || lastDestinationRef.current === destination) return
-    lastDestinationRef.current = destination
-    navigate(destination, { replace: true })
-  }, [flow, navigate])
+    const destination = getAdminAuthDestination(flow, adminReturnTo)
+    const navigationKey = destination && `${destination}|${adminReturnTo}`
+    if (!destination || lastDestinationRef.current === navigationKey) return
+    lastDestinationRef.current = navigationKey
+    navigate(destination, { replace: true, state: { adminReturnTo } })
+  }, [adminReturnTo, flow, navigate])
 
   const handleSubmit = async (event) => {
     event.preventDefault()

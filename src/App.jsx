@@ -30,6 +30,7 @@ import {
   inventoryRepository,
 } from './repositories'
 import { formatCurrencyFromCents } from './utils/currency'
+import AdminRouteGuard from './components/AdminRouteGuard'
 
 function normalizeText(value = '') {
   return value
@@ -322,9 +323,11 @@ function App() {
             <Route path="/" element={<CatalogPage />} />
             <Route path="/produto/:slug" element={<ProductDetail />} />
             <Route path="/carrinho" element={<CartPage />} />
-            <Route path="/admin/products" element={<ProductListPage />} />
-            <Route path="/admin/products/new" element={<ProductFormPage />} />
-            <Route path="/admin/products/:id" element={<ProductFormPage />} />
+            <Route element={<AdminRouteGuard />}>
+              <Route path="/admin/products" element={<ProductListPage />} />
+              <Route path="/admin/products/new" element={<ProductFormPage />} />
+              <Route path="/admin/products/:id" element={<ProductFormPage />} />
+            </Route>
             <Route path="/admin/login" element={<AdminLoginPage />} />
             <Route path="/admin/mfa/setup" element={<AdminMfaSetupPage />} />
             <Route path="/admin/mfa" element={<AdminMfaPage />} />

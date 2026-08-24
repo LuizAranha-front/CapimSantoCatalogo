@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   ADMIN_AUTH_FLOW,
+  DEFAULT_ADMIN_RETURN_PATH,
+  getAdminAuthDestination,
   getAdminAuthFlow,
+  getSafeAdminReturnPath,
   getSafeTotpQrSource,
 } from '../../src/domain/adminAuthFlow.js'
 
@@ -71,6 +74,17 @@ test('loading nunca concede acesso', () => {
   )
 })
 
+test('hydration incompleta permanece loading sem redirect prematuro', () => {
+  assert.equal(
+    getAdminAuthFlow(authenticated('aal2', {
+      isLoading: false,
+      isReady: false,
+      canAccessAdminUi: true,
+    }), mfaState()),
+    ADMIN_AUTH_FLOW.LOADING,
+  )
+})
+
 test('AAL1 aguarda factorsLoaded', () => {
   assert.equal(
     getAdminAuthFlow(authenticated(), mfaState({ factorsLoaded: false })),
@@ -111,6 +125,26 @@ test('AAL2 admin ativo e consistente decide admin', () => {
   assert.equal(
     getAdminAuthFlow(authenticated('aal2', { canAccessAdminUi: true }), mfaState()),
     ADMIN_AUTH_FLOW.ADMIN,
+  )
+})
+
+test('canAccessAdminUi isolado não ignora AAL ou contexto incoerente', () => {
+  assert.equal(
+    getAdminAuthFlow(authenticated('aal1', { canAccessAdminUi: true }), mfaState()),
+    ADMIN_AUTH_FLOW.MFA_SETUP,
+  )
+  assert.equal(
+    getAdminAuthFlow(authenticated('aal2', {
+      canAccessAdminUi: true,
+      adminAccessContext: {
+        isAdmin: false,
+        isActive: true,
+        role: null,
+        currentAal: 'aal2',
+        requiresMfa: false,
+      },
+    }), mfaState()),
+    ADMIN_AUTH_FLOW.UNAUTHORIZED,
   )
 })
 
@@ -156,6 +190,92 @@ test('verify isolado e dados sensíveis não fazem parte da decisão', () => {
     expected,
   )
   assert.equal(getAdminAuthFlow.length, 2)
+})
+
+test('return path aceita somente as três formas administrativas aprovadas', () => {
+  for (const safePath of [
+    '/admin/products',
+    '/admin/products/new',
+    '/admin/products/5',
+  ]) {
+    assert.equal(getSafeAdminReturnPath(safePath), safePath)
+  }
+})
+
+test('return path rejeita IDs inválidos, segmentos extras e rotas não aprovadas', () => {
+  for (const unsafePath of [
+    '/admin/products/0005',
+    '/admin/products/0',
+    '/admin/products/-1',
+    '/admin/products/abc',
+    '/admin/products/5/extra',
+    '/',
+    '/admin/login',
+    '/admin/mfa',
+    '/admin/mfa/setup',
+    '/admin/unauthorized',
+    '/admin/anything',
+    '/admin/products?next=https://evil.example',
+    '/admin/products#fragment',
+  ]) {
+    assert.equal(getSafeAdminReturnPath(unsafePath), DEFAULT_ADMIN_RETURN_PATH)
+  }
+})
+
+test('return path rejeita protocolos, URL externa e protocol-relative', () => {
+  for (const unsafePath of [
+    'https://evil.example',
+    'http://evil.example',
+    '//evil.example',
+    'javascript:alert(1)',
+    'data:text/html,evil',
+    'blob:evil',
+    'admin/products/5',
+    undefined,
+    null,
+  ]) {
+    assert.equal(getSafeAdminReturnPath(unsafePath), DEFAULT_ADMIN_RETURN_PATH)
+  }
+})
+
+test('somente fluxo ADMIN pode usar o return path validado', () => {
+  const returnPath = '/admin/products/5'
+
+  assert.equal(
+    getAdminAuthDestination(ADMIN_AUTH_FLOW.ADMIN, returnPath),
+    returnPath,
+  )
+  assert.equal(
+    getAdminAuthDestination(ADMIN_AUTH_FLOW.LOGIN, returnPath),
+    '/admin/login',
+  )
+  assert.equal(
+    getAdminAuthDestination(ADMIN_AUTH_FLOW.MFA_SETUP, returnPath),
+    '/admin/mfa/setup',
+  )
+  assert.equal(
+    getAdminAuthDestination(ADMIN_AUTH_FLOW.MFA_CHALLENGE, returnPath),
+    '/admin/mfa',
+  )
+  assert.equal(
+    getAdminAuthDestination(ADMIN_AUTH_FLOW.UNAUTHORIZED, returnPath),
+    '/admin/unauthorized',
+  )
+  assert.equal(getAdminAuthDestination(ADMIN_AUTH_FLOW.LOADING, returnPath), null)
+  assert.equal(getAdminAuthDestination(ADMIN_AUTH_FLOW.UNAVAILABLE, returnPath), null)
+})
+
+test('signIn ou verify isolados e snapshot antigo após signOut não concedem retorno', () => {
+  const returnPath = '/admin/products/5'
+  const signedOutSnapshot = authState({
+    signInSucceeded: true,
+    verifySucceeded: true,
+    canAccessAdminUi: true,
+  })
+  const flow = getAdminAuthFlow(signedOutSnapshot, mfaState())
+
+  assert.equal(flow, ADMIN_AUTH_FLOW.LOGIN)
+  assert.equal(getAdminAuthDestination(flow, returnPath), '/admin/login')
 })
 
 test('QR aceita somente data URL SVG ou PNG prevista', () => {

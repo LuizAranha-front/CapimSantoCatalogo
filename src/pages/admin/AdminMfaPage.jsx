@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import {
   ADMIN_AUTH_FLOW,
+  getAdminAuthDestination,
   getAdminAuthFlow,
+  getSafeAdminReturnPath,
   getVerifiedTotpFactors,
 } from '../../domain/adminAuthFlow.js'
 import './AdminAuthPages.css'
 
 function AdminMfaPage() {
   const auth = useAuth()
+  const location = useLocation()
   const navigate = useNavigate()
   const [selectedFactorId, setSelectedFactorId] = useState('')
   const [code, setCode] = useState('')
@@ -17,6 +20,7 @@ function AdminMfaPage() {
   const factorLoadStartedRef = useRef(false)
   const lastDestinationRef = useRef(null)
   const flow = getAdminAuthFlow(auth, auth.mfa)
+  const adminReturnTo = getSafeAdminReturnPath(location.state?.adminReturnTo)
   const clearMfaFlow = auth.clearMfaFlow
   const verifiedFactors = useMemo(
     () => getVerifiedTotpFactors(auth.mfa),
@@ -57,17 +61,12 @@ function AdminMfaPage() {
   }, [selectedFactorId, verifiedFactors])
 
   useEffect(() => {
-    const destination = {
-      [ADMIN_AUTH_FLOW.LOGIN]: '/admin/login',
-      [ADMIN_AUTH_FLOW.ADMIN]: '/admin/products',
-      [ADMIN_AUTH_FLOW.MFA_SETUP]: '/admin/mfa/setup',
-      [ADMIN_AUTH_FLOW.UNAUTHORIZED]: '/admin/unauthorized',
-    }[flow]
-
-    if (!destination || lastDestinationRef.current === destination) return
-    lastDestinationRef.current = destination
-    navigate(destination, { replace: true })
-  }, [flow, navigate])
+    const destination = getAdminAuthDestination(flow, adminReturnTo)
+    const navigationKey = destination && `${destination}|${adminReturnTo}`
+    if (!destination || lastDestinationRef.current === navigationKey) return
+    lastDestinationRef.current = navigationKey
+    navigate(destination, { replace: true, state: { adminReturnTo } })
+  }, [adminReturnTo, flow, navigate])
 
   const handleVerify = async (event) => {
     event.preventDefault()
