@@ -39,6 +39,9 @@ test('estado inicial configurado está carregando e fail-closed', () => {
   assert.equal(state.isReady, false)
   assert.equal(state.isAuthenticated, false)
   assert.equal(state.canAccessAdminUi, false)
+  assert.equal(state.isMutating, false)
+  assert.equal(state.mutationOperation, null)
+  assert.equal(state.mutationError, null)
 })
 
 test('Auth sem configuração fica indisponível sem criar repository', () => {

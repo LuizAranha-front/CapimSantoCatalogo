@@ -71,15 +71,25 @@ export function AuthProvider({
     }
   }, [authAvailable, configError, repository, repositoryLoader])
 
+  const signIn = useCallback(async (email, password) => {
+    if (!controllerRef.current) return false
+    return controllerRef.current.signIn(email, password)
+  }, [])
+
   const signOut = useCallback(async () => {
     if (!controllerRef.current) return false
     await controllerRef.current.signOut()
     return true
   }, [])
 
+  const refreshAuthState = useCallback(async () => {
+    if (!controllerRef.current) return false
+    return controllerRef.current.refreshAuthState()
+  }, [])
+
   const value = useMemo(
-    () => ({ ...authState, signOut }),
-    [authState, signOut],
+    () => ({ ...authState, signIn, signOut, refreshAuthState }),
+    [authState, refreshAuthState, signIn, signOut],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
