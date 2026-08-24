@@ -1,14 +1,55 @@
 import { getSupabaseConfig, SupabaseConfigError } from '../config/supabaseConfig.js'
-import { getSupabaseClient } from '../infra/supabaseClient.js'
-import { SupabaseAuthRepository } from '../repositories/supabaseAuthRepository.js'
+
+export function createLazyRepositoryLoader(loadRepository) {
+  let repositoryPromise = null
+
+  const load = () => {
+    if (!repositoryPromise) {
+      repositoryPromise = Promise.resolve().then(loadRepository)
+    }
+
+    return repositoryPromise
+  }
+
+  const subscribe = ({ onReady, onError }) => {
+    let isActive = true
+
+    void load().then(
+      (repository) => {
+        if (isActive) onReady(repository)
+      },
+      (error) => {
+        if (isActive) onError(error)
+      },
+    )
+
+    return () => {
+      isActive = false
+    }
+  }
+
+  return { load, subscribe }
+}
+
+async function loadSupabaseAuthRepository(env) {
+  const [{ getSupabaseClient }, { SupabaseAuthRepository }] = await Promise.all([
+    import('../infra/supabaseClient.js'),
+    import('../repositories/supabaseAuthRepository.js'),
+  ])
+
+  return new SupabaseAuthRepository(getSupabaseClient({ env }))
+}
 
 export function createAuthComposition(env = import.meta.env) {
   try {
     getSupabaseConfig(env)
-    const repository = new SupabaseAuthRepository(getSupabaseClient({ env }))
+    const repositoryLoader = createLazyRepositoryLoader(() =>
+      loadSupabaseAuthRepository(env),
+    )
 
     return {
-      repository,
+      repository: null,
+      repositoryLoader,
       authAvailable: true,
       configError: null,
     }
@@ -17,6 +58,7 @@ export function createAuthComposition(env = import.meta.env) {
 
     return {
       repository: null,
+      repositoryLoader: null,
       authAvailable: false,
       configError: {
         code: 'AUTH_NOT_CONFIGURED',
