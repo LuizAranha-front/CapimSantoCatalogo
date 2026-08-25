@@ -293,6 +293,30 @@ test('TOTP unverified em AAL1 exige ação explícita e pode ser removido', asyn
   harness.controller.stop()
 })
 
+test('retomar fator existente altera somente estado local', async () => {
+  const harness = createHarness()
+  harness.repository.listFactors = async () => [
+    { id: 'pending-factor', factorType: 'totp', status: 'unverified' },
+  ]
+  harness.controller.start()
+  await harness.controller.loadMfaFactors()
+
+  assert.equal(harness.controller.resumeIncompleteTotpFactor('pending-factor'), true)
+  assert.deepEqual(harness.controller.getState().resumeFactor, {
+    id: 'pending-factor',
+    friendlyName: null,
+    factorType: 'totp',
+    status: 'unverified',
+    isVerified: false,
+    createdAt: null,
+    updatedAt: null,
+  })
+  assert.equal(harness.calls.some(([name]) => name === 'enrollTotp'), false)
+  assert.equal(harness.calls.some(([name]) => name === 'challengeTotp'), false)
+  assert.equal(harness.calls.some(([name]) => name === 'verifyTotp'), false)
+  harness.controller.stop()
+})
+
 test('cleanup rejeita fator verified, outro tipo e identificador desconhecido', async () => {
   const harness = createHarness()
   harness.repository.listFactors = async () => [
@@ -464,6 +488,11 @@ test('verify delega dados exatos, limpa fluxo e chama revalidação', async () =
   await prepareEmptyFactors(harness)
   await harness.controller.beginTotpEnrollment()
   await harness.controller.beginTotpChallenge('enrollment-factor')
+  harness.setAuthState(authStateFor('user-a', {
+    level: 'aal2',
+    isAdmin: false,
+    isActive: false,
+  }))
   const result = await harness.controller.verifyTotp('123456')
 
   assert.equal(result, true)
@@ -479,6 +508,123 @@ test('verify delega dados exatos, limpa fluxo e chama revalidação', async () =
     /123456|SYNTHETIC-TOTP-SECRET|otpauth/,
   )
   harness.controller.stop()
+})
+
+test('verify inválido preserva enrollment e retry usa novo challenge no mesmo fator', async () => {
+  const harness = createHarness()
+  let challengeNumber = 0
+  let verifyNumber = 0
+  harness.repository.challengeTotp = async (factorId) => {
+    challengeNumber += 1
+    harness.calls.push(['challengeTotp', factorId])
+    return { id: `challenge-${challengeNumber}` }
+  }
+  harness.repository.verifyTotp = async (...args) => {
+    verifyNumber += 1
+    harness.calls.push(['verifyTotp', ...args])
+    if (verifyNumber === 1) {
+      throw Object.assign(new Error('sensitive SDK detail'), {
+        code: 'mfa_verification_failed',
+      })
+    }
+    return { verified: true }
+  }
+  harness.controller.start()
+  await prepareEmptyFactors(harness)
+  await harness.controller.beginTotpEnrollment()
+
+  await harness.controller.beginTotpChallenge('enrollment-factor')
+  await assert.rejects(harness.controller.verifyTotp('111111'))
+  assert.equal(harness.controller.getState().error.kind, 'recoverable')
+  assert.equal(harness.controller.getState().enrollment.factor.id, 'enrollment-factor')
+  assert.deepEqual(harness.controller.getState().challenge, {
+    factorId: 'enrollment-factor',
+    challengeId: 'challenge-1',
+  })
+
+  await harness.controller.beginTotpChallenge('enrollment-factor')
+  assert.deepEqual(harness.controller.getState().challenge, {
+    factorId: 'enrollment-factor',
+    challengeId: 'challenge-2',
+  })
+  assert.equal(harness.calls.filter(([name]) => name === 'enrollTotp').length, 1)
+  assert.deepEqual(
+    harness.calls.filter(([name]) => name === 'challengeTotp'),
+    [
+      ['challengeTotp', 'enrollment-factor'],
+      ['challengeTotp', 'enrollment-factor'],
+    ],
+  )
+  harness.controller.stop()
+})
+
+test('challenge recuperável preserva setup e não chama verify', async () => {
+  const harness = createHarness()
+  harness.repository.challengeTotp = async () => {
+    throw Object.assign(new Error('challenge expired'), {
+      code: 'mfa_challenge_expired',
+    })
+  }
+  harness.controller.start()
+  await prepareEmptyFactors(harness)
+  await harness.controller.beginTotpEnrollment()
+  await assert.rejects(harness.controller.beginTotpChallenge('enrollment-factor'))
+
+  assert.equal(harness.controller.getState().error.kind, 'recoverable')
+  assert.equal(harness.controller.getState().enrollment.factor.id, 'enrollment-factor')
+  assert.equal(harness.calls.some(([name]) => name === 'verifyTotp'), false)
+  harness.controller.stop()
+})
+
+test('challenge concorrente é rejeitado sem criar segunda chamada', async () => {
+  const challengeResult = deferred()
+  const harness = createHarness()
+  harness.repository.challengeTotp = (factorId) => {
+    harness.calls.push(['challengeTotp', factorId])
+    return challengeResult.promise
+  }
+  harness.controller.start()
+  await prepareEmptyFactors(harness)
+  await harness.controller.beginTotpEnrollment()
+
+  const first = harness.controller.beginTotpChallenge('enrollment-factor')
+  await assert.rejects(
+    harness.controller.beginTotpChallenge('enrollment-factor'),
+    (error) => error.code === 'MFA_MUTATION_IN_PROGRESS',
+  )
+  challengeResult.resolve({ id: 'new-challenge' })
+  await first
+  assert.equal(harness.calls.filter(([name]) => name === 'challengeTotp').length, 1)
+  harness.controller.stop()
+})
+
+test('verify remoto bem-sucedido com refresh em erro bloqueia nova verificação', async () => {
+  const harness = createHarness()
+  harness.controller.stop()
+  const controller = createAuthMfaController({
+    repository: harness.repository,
+    getAuthState: harness.getAuthState,
+    refreshAuthState: async () => {
+      throw Object.assign(new Error('refresh failed'), { code: 'REFRESH_FAILED' })
+    },
+    onChange() {},
+  })
+  controller.start()
+  await prepareEmptyFactors(harness, controller)
+  await controller.beginTotpEnrollment()
+  await controller.beginTotpChallenge('enrollment-factor')
+  await assert.rejects(controller.verifyTotp('123456'))
+
+  assert.equal(controller.getState().error.code, 'MFA_REVALIDATION_FAILED')
+  assert.equal(controller.getState().error.kind, 'blocking')
+  assert.equal(controller.getState().enrollment, null)
+  assert.equal(controller.getState().challenge, null)
+  await assert.rejects(
+    controller.verifyTotp('123456'),
+    (error) => error.code === 'MFA_CHALLENGE_REQUIRED',
+  )
+  assert.equal(harness.calls.filter(([name]) => name === 'verifyTotp').length, 1)
+  controller.stop()
 })
 
 test('verify success não promove AAL2 manualmente', async () => {

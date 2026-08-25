@@ -43,6 +43,7 @@ export function createInitialMfaState(overrides = {}) {
     factors: [],
     factorsLoaded: false,
     enrollment: null,
+    resumeFactor: null,
     challenge: null,
     isLoading: false,
     isMutating: false,
@@ -59,6 +60,7 @@ export function deriveMfaState(input) {
       : [],
     factorsLoaded: input.factorsLoaded === true,
     enrollment: normalizeEnrollment(input.enrollment),
+    resumeFactor: normalizeFactor(input.resumeFactor),
     challenge:
       typeof input.challenge?.factorId === 'string' &&
       typeof input.challenge?.challengeId === 'string'

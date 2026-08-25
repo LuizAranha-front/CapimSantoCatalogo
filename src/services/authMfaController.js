@@ -1,9 +1,10 @@
 import { createInitialMfaState, deriveMfaState } from '../domain/authMfaState.js'
 
-function safeMfaError(error, fallbackCode) {
+function safeMfaError(error, fallbackCode, kind = 'blocking') {
   return {
     code: typeof error?.code === 'string' ? error.code : fallbackCode,
     message: 'Não foi possível concluir a operação MFA.',
+    kind,
   }
 }
 
@@ -12,6 +13,17 @@ function operationError(code, message) {
   error.name = 'AuthMfaOperationError'
   error.code = code
   return error
+}
+
+const RECOVERABLE_MFA_ERROR_CODES = new Set([
+  'mfa_challenge_expired',
+  'mfa_verification_failed',
+])
+
+function classifyMfaError(error) {
+  return RECOVERABLE_MFA_ERROR_CODES.has(error?.code)
+    ? 'recoverable'
+    : 'blocking'
 }
 
 export function createAuthMfaController({
@@ -79,14 +91,14 @@ export function createAuthMfaController({
     generation === operationGeneration &&
     getAuthState()?.user?.id === userId
 
-  const failOperation = (operation, error, fallbackCode) => {
+  const failOperation = (operation, error, fallbackCode, kind = 'blocking') => {
     if (!isCurrent(operation)) return
     publish({
       ...state,
       isLoading: false,
       isMutating: false,
       mutationOperation: null,
-      error: safeMfaError(error, fallbackCode),
+      error: safeMfaError(error, fallbackCode, kind),
     })
   }
 
@@ -139,12 +151,13 @@ export function createAuthMfaController({
     let operation
     try {
       operation = beginOperation('load_factors', { isLoading: true })
-      publish({ ...state, factorsLoaded: false })
+      publish({ ...state, factorsLoaded: false, resumeFactor: null })
       const factors = await repository.listFactors()
       return finishOperation(operation, {
         ...state,
         factors,
         factorsLoaded: true,
+        resumeFactor: null,
       })
     } catch (error) {
       if (operation) failOperation(operation, error, 'MFA_FACTORS_LOAD_FAILED')
@@ -174,6 +187,7 @@ export function createAuthMfaController({
       publish({
         ...state,
         enrollment: null,
+        resumeFactor: null,
         challenge: null,
         isMutating: true,
         mutationOperation: 'enroll_totp',
@@ -185,6 +199,34 @@ export function createAuthMfaController({
       if (operation) failOperation(operation, error, 'MFA_ENROLLMENT_FAILED')
       throw error
     }
+  }
+
+  const resumeIncompleteTotpFactor = (factorId) => {
+    const userId = requireAuthenticatedUser()
+    const factor = state.factors.find((candidate) => candidate.id === factorId)
+
+    if (
+      currentUserId !== userId ||
+      !state.factorsLoaded ||
+      state.isMutating ||
+      state.factors.length !== 1 ||
+      !factor ||
+      factor.factorType !== 'totp' ||
+      factor.status !== 'unverified'
+    ) {
+      throw operationError(
+        'MFA_FACTOR_NOT_RESUMABLE',
+        'Somente uma configuração TOTP incompleta da sessão atual pode ser retomada.',
+      )
+    }
+
+    publish({
+      ...state,
+      resumeFactor: factor,
+      challenge: null,
+      error: null,
+    })
+    return true
   }
 
   const removeIncompleteTotpFactor = async (factorId) => {
@@ -213,6 +255,7 @@ export function createAuthMfaController({
       publish({
         ...state,
         enrollment: null,
+        resumeFactor: null,
         challenge: null,
         factorsLoaded: false,
         isMutating: true,
@@ -228,6 +271,7 @@ export function createAuthMfaController({
         factors,
         factorsLoaded: true,
         enrollment: null,
+        resumeFactor: null,
         challenge: null,
       })
     } catch (error) {
@@ -239,7 +283,8 @@ export function createAuthMfaController({
   const beginTotpChallenge = async (factorId) => {
     const isKnownFactor =
       state.factors.some((factor) => factor.id === factorId) ||
-      state.enrollment?.factor.id === factorId
+      state.enrollment?.factor.id === factorId ||
+      state.resumeFactor?.id === factorId
 
     if (!isKnownFactor) {
       throw operationError(
@@ -265,7 +310,14 @@ export function createAuthMfaController({
         challenge: { factorId, challengeId: challenge.id },
       })
     } catch (error) {
-      if (operation) failOperation(operation, error, 'MFA_CHALLENGE_FAILED')
+      if (operation) {
+        failOperation(
+          operation,
+          error,
+          'MFA_CHALLENGE_FAILED',
+          classifyMfaError(error),
+        )
+      }
       throw error
     }
   }
@@ -287,6 +339,7 @@ export function createAuthMfaController({
     }
 
     let operation
+    let verifySucceeded = false
     try {
       operation = beginOperation('verify_totp')
       await repository.verifyTotp(
@@ -294,12 +347,14 @@ export function createAuthMfaController({
         challenge.challengeId,
         code,
       )
+      verifySucceeded = true
 
       if (!isCurrent(operation)) return false
 
       publish({
         ...state,
         enrollment: null,
+        resumeFactor: null,
         challenge: null,
         isMutating: true,
         mutationOperation: 'verify_totp',
@@ -310,20 +365,45 @@ export function createAuthMfaController({
 
       if (!isCurrent(operation)) return false
 
+      const refreshedAuthState = getAuthState()
+      const confirmedAal2 =
+        refreshed === true &&
+        refreshedAuthState?.assuranceLevel?.currentLevel === 'aal2' &&
+        refreshedAuthState?.adminAccessContext?.currentAal === 'aal2'
+
       generation += 1
       publish(
         createInitialMfaState({
-          error: refreshed
+          error: confirmedAal2
             ? null
             : {
                 code: 'MFA_REVALIDATION_FAILED',
                 message: 'Não foi possível confirmar o novo nível de autenticação.',
+                kind: 'blocking',
               },
         }),
       )
-      return refreshed
+      return confirmedAal2
     } catch (error) {
-      if (operation) failOperation(operation, error, 'MFA_VERIFY_FAILED')
+      if (operation && verifySucceeded && isCurrent(operation)) {
+        generation += 1
+        publish(
+          createInitialMfaState({
+            error: {
+              code: 'MFA_REVALIDATION_FAILED',
+              message: 'Não foi possível confirmar o novo nível de autenticação.',
+              kind: 'blocking',
+            },
+          }),
+        )
+      } else if (operation) {
+        failOperation(
+          operation,
+          error,
+          'MFA_VERIFY_FAILED',
+          classifyMfaError(error),
+        )
+      }
       throw error
     }
   }
@@ -334,6 +414,7 @@ export function createAuthMfaController({
     handleAuthStateChange,
     loadMfaFactors,
     beginTotpEnrollment,
+    resumeIncompleteTotpFactor,
     removeIncompleteTotpFactor,
     beginTotpChallenge,
     verifyTotp,

@@ -5,10 +5,12 @@ import {
   ADMIN_AUTH_FLOW,
   getAdminAuthDestination,
   getAdminAuthFlow,
+  getSingleUnverifiedTotpFactor,
   getSafeAdminReturnPath,
   getSafeTotpQrSource,
 } from '../../domain/adminAuthFlow.js'
 import './AdminAuthPages.css'
+import { resumeIncompleteTotpConfiguration } from './adminMfaSetupActions.js'
 
 function AdminMfaSetupPage() {
   const auth = useAuth()
@@ -21,9 +23,8 @@ function AdminMfaSetupPage() {
   const flow = getAdminAuthFlow(auth, auth.mfa)
   const adminReturnTo = getSafeAdminReturnPath(location.state?.adminReturnTo)
   const enrollment = auth.mfa.enrollment
-  const incompleteTotpFactor = auth.mfa.factors.find(
-    (factor) => factor.factorType === 'totp' && factor.status === 'unverified',
-  )
+  const resumeFactor = auth.mfa.resumeFactor
+  const incompleteTotpFactor = getSingleUnverifiedTotpFactor(auth.mfa)
   const canBeginEnrollment =
     auth.isAuthenticated &&
     auth.mfa.factorsLoaded &&
@@ -31,6 +32,7 @@ function AdminMfaSetupPage() {
     !auth.mfa.isMutating &&
     auth.mfa.factors.length === 0
   const qrSource = getSafeTotpQrSource(enrollment?.setup?.qrCode)
+  const activeFactorId = enrollment?.factor.id ?? resumeFactor?.id
   const clearMfaFlow = auth.clearMfaFlow
 
   useEffect(() => () => clearMfaFlow(), [clearMfaFlow])
@@ -76,6 +78,20 @@ function AdminMfaSetupPage() {
     }
   }
 
+  const resumeIncompleteConfiguration = () => {
+    if (auth.mfa.isMutating || !incompleteTotpFactor) return
+    try {
+      resumeIncompleteTotpConfiguration({
+        auth,
+        factor: incompleteTotpFactor,
+        clearCode: () => setCode(''),
+        clearError: () => setPageError(''),
+      })
+    } catch {
+      setPageError('Não foi possível retomar a configuração incompleta.')
+    }
+  }
+
   const removeIncompleteConfiguration = async () => {
     if (auth.mfa.isMutating || !incompleteTotpFactor) return
     setPageError('')
@@ -88,13 +104,15 @@ function AdminMfaSetupPage() {
 
   const handleVerify = async (event) => {
     event.preventDefault()
-    if (auth.mfa.isMutating || !enrollment) return
+    if (auth.mfa.isMutating || !activeFactorId) return
     setPageError('')
     try {
-      await auth.beginTotpChallenge(enrollment.factor.id)
+      await auth.beginTotpChallenge(activeFactorId)
       await auth.verifyTotp(code)
     } catch {
-      setPageError('Não foi possível confirmar o código informado.')
+      setPageError(
+        'Não foi possível confirmar o código. Aguarde um novo código no autenticador e tente novamente.',
+      )
     } finally {
       setCode('')
     }
@@ -136,6 +154,13 @@ function AdminMfaSetupPage() {
               className="admin-auth-primary"
               type="button"
               disabled={auth.mfa.isMutating}
+              onClick={resumeIncompleteConfiguration}
+            >
+              Retomar configuração
+            </button>
+            <button
+              type="button"
+              disabled={auth.mfa.isMutating}
               onClick={removeIncompleteConfiguration}
             >
               {auth.mfa.mutationOperation === 'remove_incomplete_totp'
@@ -165,13 +190,17 @@ function AdminMfaSetupPage() {
           </>
         )}
 
-        {enrollment && (
+        {(enrollment || resumeFactor) && (
           <div className="admin-auth-setup">
-            {qrSource ? (
+            {enrollment && qrSource ? (
               <img className="admin-auth-qr" src={qrSource} alt="QR code para configurar o autenticador" />
-            ) : (
+            ) : enrollment ? (
               <p className="admin-auth-notice" role="status">
                 O QR code não está disponível em um formato seguro.
+              </p>
+            ) : (
+              <p className="admin-auth-notice" role="status">
+                Use o fator já cadastrado no aplicativo autenticador para continuar.
               </p>
             )}
 

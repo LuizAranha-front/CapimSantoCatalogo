@@ -5,6 +5,7 @@ import {
   DEFAULT_ADMIN_RETURN_PATH,
   getAdminAuthDestination,
   getAdminAuthFlow,
+  getSingleUnverifiedTotpFactor,
   getSafeAdminReturnPath,
   getSafeTotpQrSource,
 } from '../../src/domain/adminAuthFlow.js'
@@ -98,6 +99,32 @@ test('erro ao carregar fatores permanece indisponível e fail-closed', () => {
       factorsLoaded: false,
       error: { code: 'LIST_FAILED' },
     })),
+    ADMIN_AUTH_FLOW.UNAVAILABLE,
+  )
+})
+
+test('erro MFA recuperável mantém setup visível', () => {
+  assert.equal(
+    getAdminAuthFlow(
+      authenticated(),
+      mfaState({
+        factorsLoaded: true,
+        error: { code: 'mfa_verification_failed', kind: 'recoverable' },
+      }),
+    ),
+    ADMIN_AUTH_FLOW.MFA_SETUP,
+  )
+})
+
+test('erro MFA bloqueante continua indisponível', () => {
+  assert.equal(
+    getAdminAuthFlow(
+      authenticated(),
+      mfaState({
+        factorsLoaded: true,
+        error: { code: 'MFA_REVALIDATION_FAILED', kind: 'blocking' },
+      }),
+    ),
     ADMIN_AUTH_FLOW.UNAVAILABLE,
   )
 })
@@ -299,4 +326,22 @@ test('QR aceita somente data URL SVG ou PNG prevista', () => {
   ]) {
     assert.equal(getSafeTotpQrSource(unsafe), null)
   }
+})
+
+test('retomada reconhece somente um único TOTP unverified', () => {
+  const pending = { id: 'pending-factor', factorType: 'totp', status: 'unverified' }
+  assert.equal(getSingleUnverifiedTotpFactor({ factors: [pending] }), pending)
+  assert.equal(
+    getSingleUnverifiedTotpFactor({
+      factors: [{ id: 'verified-factor', factorType: 'totp', status: 'verified' }],
+    }),
+    null,
+  )
+  assert.equal(
+    getSingleUnverifiedTotpFactor({
+      factors: [{ id: 'phone-factor', factorType: 'phone', status: 'unverified' }],
+    }),
+    null,
+  )
+  assert.equal(getSingleUnverifiedTotpFactor({ factors: [pending, pending] }), null)
 })

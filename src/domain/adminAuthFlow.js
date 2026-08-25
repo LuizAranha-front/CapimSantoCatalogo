@@ -40,6 +40,17 @@ export function getVerifiedTotpFactors(mfaState) {
     : []
 }
 
+export function getSingleUnverifiedTotpFactor(mfaState) {
+  if (!Array.isArray(mfaState?.factors) || mfaState.factors.length !== 1) {
+    return null
+  }
+
+  const [factor] = mfaState.factors
+  return factor?.factorType === 'totp' && factor?.status === 'unverified'
+    ? factor
+    : null
+}
+
 export function getSafeTotpQrSource(value) {
   return typeof value === 'string' &&
     /^data:image\/(?:svg\+xml|png)(?:;[^,]*)?,/i.test(value)
@@ -83,7 +94,7 @@ export function getAdminAuthFlow(authState, mfaState) {
     return ADMIN_AUTH_FLOW.UNAVAILABLE
   }
 
-  if (mfaState?.error) {
+  if (mfaState?.error && mfaState.error.kind !== 'recoverable') {
     return ADMIN_AUTH_FLOW.UNAVAILABLE
   }
 

@@ -118,6 +118,11 @@ export function AuthProvider({
     return mfaControllerRef.current.beginTotpEnrollment()
   }, [])
 
+  const resumeIncompleteTotpFactor = useCallback((factorId) => {
+    if (!mfaControllerRef.current) return false
+    return mfaControllerRef.current.resumeIncompleteTotpFactor(factorId)
+  }, [])
+
   const removeIncompleteTotpFactor = useCallback(async (factorId) => {
     if (!mfaControllerRef.current) return false
     return mfaControllerRef.current.removeIncompleteTotpFactor(factorId)
@@ -146,6 +151,7 @@ export function AuthProvider({
       refreshAuthState,
       loadMfaFactors,
       beginTotpEnrollment,
+      resumeIncompleteTotpFactor,
       removeIncompleteTotpFactor,
       beginTotpChallenge,
       verifyTotp,
@@ -155,6 +161,7 @@ export function AuthProvider({
       authState,
       beginTotpChallenge,
       beginTotpEnrollment,
+      resumeIncompleteTotpFactor,
       removeIncompleteTotpFactor,
       clearMfaFlow,
       loadMfaFactors,
