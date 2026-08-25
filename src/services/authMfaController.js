@@ -153,6 +153,21 @@ export function createAuthMfaController({
   }
 
   const beginTotpEnrollment = async () => {
+    const userId = requireAuthenticatedUser()
+
+    if (
+      currentUserId !== userId ||
+      !state.factorsLoaded ||
+      state.error ||
+      state.isMutating ||
+      state.factors.length > 0
+    ) {
+      throw operationError(
+        'MFA_ENROLLMENT_BLOCKED',
+        'Os fatores MFA atuais precisam ser verificados antes de um novo enrollment.',
+      )
+    }
+
     let operation
     try {
       operation = beginOperation('enroll_totp')
@@ -168,6 +183,55 @@ export function createAuthMfaController({
       return finishOperation(operation, { ...state, enrollment, challenge: null })
     } catch (error) {
       if (operation) failOperation(operation, error, 'MFA_ENROLLMENT_FAILED')
+      throw error
+    }
+  }
+
+  const removeIncompleteTotpFactor = async (factorId) => {
+    requireAuthenticatedUser()
+    const factor = state.factors.find((candidate) => candidate.id === factorId)
+
+    if (
+      !state.factorsLoaded ||
+      !factor ||
+      factor.factorType !== 'totp' ||
+      factor.status !== 'unverified'
+    ) {
+      throw operationError(
+        'MFA_FACTOR_NOT_REMOVABLE',
+        'Somente uma configuração TOTP incompleta da sessão atual pode ser removida.',
+      )
+    }
+
+    let operation
+    try {
+      operation = beginOperation('remove_incomplete_totp')
+      await repository.unenrollFactor(factorId)
+
+      if (!isCurrent(operation)) return false
+
+      publish({
+        ...state,
+        enrollment: null,
+        challenge: null,
+        factorsLoaded: false,
+        isMutating: true,
+        mutationOperation: 'remove_incomplete_totp',
+        error: null,
+      })
+
+      const factors = await repository.listFactors()
+      if (!isCurrent(operation)) return false
+
+      return finishOperation(operation, {
+        ...state,
+        factors,
+        factorsLoaded: true,
+        enrollment: null,
+        challenge: null,
+      })
+    } catch (error) {
+      if (operation) failOperation(operation, error, 'MFA_FACTOR_REMOVAL_FAILED')
       throw error
     }
   }
@@ -270,6 +334,7 @@ export function createAuthMfaController({
     handleAuthStateChange,
     loadMfaFactors,
     beginTotpEnrollment,
+    removeIncompleteTotpFactor,
     beginTotpChallenge,
     verifyTotp,
     clearMfaFlow,

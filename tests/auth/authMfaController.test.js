@@ -97,6 +97,9 @@ function createHarness({ initialAuthState = authStateFor('user-a') } = {}) {
       calls.push(['verifyTotp', factorId, challengeId, code])
       return { verified: true }
     },
+    async unenrollFactor(factorId) {
+      calls.push(['unenrollFactor', factorId])
+    },
   }
   const states = []
   const controller = createAuthMfaController({
@@ -121,6 +124,14 @@ function createHarness({ initialAuthState = authStateFor('user-a') } = {}) {
     },
     getRefreshCalls: () => refreshCalls,
   }
+}
+
+async function prepareEmptyFactors(harness, controller = harness.controller) {
+  harness.repository.listFactors = async () => {
+    harness.calls.push(['listFactors'])
+    return []
+  }
+  await controller.loadMfaFactors()
 }
 
 test('listar fatores e iniciar enrollment sem sessão são rejeitados', async () => {
@@ -181,6 +192,36 @@ test('erro de listagem mantém factorsLoaded false', async () => {
 
   assert.equal(harness.controller.getState().factorsLoaded, false)
   assert.deepEqual(harness.controller.getState().factors, [])
+  await assert.rejects(
+    harness.controller.beginTotpEnrollment(),
+    (error) => error.code === 'MFA_ENROLLMENT_BLOCKED',
+  )
+  assert.equal(harness.calls.some(([name]) => name === 'enrollTotp'), false)
+  harness.controller.stop()
+})
+
+test('reload vazio após erro limpa erro e libera enrollment explicitamente', async () => {
+  const harness = createHarness()
+  let shouldFail = true
+  harness.repository.listFactors = async () => {
+    harness.calls.push(['listFactors'])
+    if (shouldFail) {
+      throw Object.assign(new Error('synthetic list failure'), { code: 'LIST_FAILED' })
+    }
+    return []
+  }
+  harness.controller.start()
+  await assert.rejects(harness.controller.loadMfaFactors())
+
+  shouldFail = false
+  await harness.controller.loadMfaFactors()
+  assert.equal(harness.controller.getState().error, null)
+  assert.equal(harness.controller.getState().factorsLoaded, true)
+  assert.deepEqual(harness.controller.getState().factors, [])
+  assert.equal(harness.calls.some(([name]) => name === 'enrollTotp'), false)
+
+  await harness.controller.beginTotpEnrollment()
+  assert.equal(harness.calls.filter(([name]) => name === 'enrollTotp').length, 1)
   harness.controller.stop()
 })
 
@@ -215,9 +256,161 @@ test('listagem stale do usuário A não marca fatores do usuário B', async () =
   harness.controller.stop()
 })
 
+test('TOTP unverified em AAL1 exige ação explícita e pode ser removido', async () => {
+  const harness = createHarness({
+    initialAuthState: authStateFor('user-a', { isAdmin: false, isActive: false }),
+  })
+  let factors = [{ id: 'pending-factor', factorType: 'totp', status: 'unverified' }]
+  harness.repository.listFactors = async () => {
+    harness.calls.push(['listFactors'])
+    return factors
+  }
+  harness.repository.unenrollFactor = async (factorId) => {
+    harness.calls.push(['unenrollFactor', factorId])
+    factors = []
+  }
+  harness.controller.start()
+
+  await harness.controller.loadMfaFactors()
+  assert.equal(harness.calls.some(([name]) => name === 'unenrollFactor'), false)
+  await assert.rejects(
+    harness.controller.beginTotpEnrollment(),
+    (error) => error.code === 'MFA_ENROLLMENT_BLOCKED',
+  )
+
+  assert.equal(await harness.controller.removeIncompleteTotpFactor('pending-factor'), true)
+  assert.deepEqual(harness.calls.slice(-2), [
+    ['unenrollFactor', 'pending-factor'],
+    ['listFactors'],
+  ])
+  assert.deepEqual(harness.controller.getState().factors, [])
+  assert.equal(harness.controller.getState().factorsLoaded, true)
+  assert.equal(harness.controller.getState().error, null)
+  assert.equal(harness.calls.some(([name]) => name === 'enrollTotp'), false)
+
+  await harness.controller.beginTotpEnrollment()
+  assert.equal(harness.calls.filter(([name]) => name === 'enrollTotp').length, 1)
+  harness.controller.stop()
+})
+
+test('cleanup rejeita fator verified, outro tipo e identificador desconhecido', async () => {
+  const harness = createHarness()
+  harness.repository.listFactors = async () => [
+    { id: 'verified-totp', factorType: 'totp', status: 'verified' },
+    { id: 'pending-phone', factorType: 'phone', status: 'unverified' },
+  ]
+  harness.controller.start()
+  await harness.controller.loadMfaFactors()
+
+  for (const factorId of ['verified-totp', 'pending-phone', 'foreign-factor']) {
+    await assert.rejects(
+      harness.controller.removeIncompleteTotpFactor(factorId),
+      (error) => error.code === 'MFA_FACTOR_NOT_REMOVABLE',
+    )
+  }
+  assert.equal(harness.calls.some(([name]) => name === 'unenrollFactor'), false)
+  harness.controller.stop()
+})
+
+test('lista ainda não vazia após cleanup mantém enrollment bloqueado', async () => {
+  const harness = createHarness()
+  harness.repository.listFactors = async () => [
+    { id: 'pending-factor', factorType: 'totp', status: 'unverified' },
+  ]
+  harness.controller.start()
+  await harness.controller.loadMfaFactors()
+  await harness.controller.removeIncompleteTotpFactor('pending-factor')
+
+  assert.equal(harness.controller.getState().factors.length, 1)
+  await assert.rejects(
+    harness.controller.beginTotpEnrollment(),
+    (error) => error.code === 'MFA_ENROLLMENT_BLOCKED',
+  )
+  assert.equal(harness.calls.some(([name]) => name === 'enrollTotp'), false)
+  harness.controller.stop()
+})
+
+test('erro no cleanup permanece fail-closed e sanitizado', async () => {
+  const harness = createHarness()
+  harness.repository.listFactors = async () => [
+    { id: 'pending-factor', factorType: 'totp', status: 'unverified' },
+  ]
+  harness.repository.unenrollFactor = async () => {
+    throw Object.assign(new Error('factorId=pending-factor access_token=SENSITIVE'), {
+      code: 'UNENROLL_FAILED',
+    })
+  }
+  harness.controller.start()
+  await harness.controller.loadMfaFactors()
+  await assert.rejects(harness.controller.removeIncompleteTotpFactor('pending-factor'))
+
+  assert.equal(harness.controller.getState().error.code, 'UNENROLL_FAILED')
+  assert.equal(harness.controller.getState().factors.length, 1)
+  assert.doesNotMatch(JSON.stringify(harness.controller.getState()), /pending-factor access_token|SENSITIVE/)
+  await assert.rejects(
+    harness.controller.beginTotpEnrollment(),
+    (error) => error.code === 'MFA_ENROLLMENT_BLOCKED',
+  )
+  harness.controller.stop()
+})
+
+test('clique duplicado não dispara dois unenrolls', async () => {
+  const unenrollResult = deferred()
+  const harness = createHarness()
+  harness.repository.listFactors = async () => [
+    { id: 'pending-factor', factorType: 'totp', status: 'unverified' },
+  ]
+  harness.repository.unenrollFactor = (factorId) => {
+    harness.calls.push(['unenrollFactor', factorId])
+    return unenrollResult.promise
+  }
+  harness.controller.start()
+  await harness.controller.loadMfaFactors()
+
+  const removal = harness.controller.removeIncompleteTotpFactor('pending-factor')
+  await assert.rejects(
+    harness.controller.removeIncompleteTotpFactor('pending-factor'),
+    (error) => error.code === 'MFA_MUTATION_IN_PROGRESS',
+  )
+  unenrollResult.resolve()
+  await removal
+  assert.equal(harness.calls.filter(([name]) => name === 'unenrollFactor').length, 1)
+  harness.controller.stop()
+})
+
+test('recarga stale do cleanup do usuário anterior não altera o atual', async () => {
+  const reloadResult = deferred()
+  const harness = createHarness()
+  let listCalls = 0
+  harness.repository.listFactors = async () => {
+    listCalls += 1
+    return listCalls === 1
+      ? [{ id: 'pending-factor', factorType: 'totp', status: 'unverified' }]
+      : reloadResult.promise
+  }
+  harness.controller.start()
+  await harness.controller.loadMfaFactors()
+
+  const removal = harness.controller.removeIncompleteTotpFactor('pending-factor')
+  await Promise.resolve()
+  harness.setAuthState(authStateFor('user-b'))
+  reloadResult.resolve([])
+
+  assert.equal(await removal, false)
+  assert.equal(harness.controller.getState().factorsLoaded, false)
+  assert.deepEqual(harness.controller.getState().factors, [])
+  assert.equal(harness.calls.some(([name]) => name === 'enrollTotp'), false)
+  await assert.rejects(
+    harness.controller.beginTotpEnrollment(),
+    (error) => error.code === 'MFA_ENROLLMENT_BLOCKED',
+  )
+  harness.controller.stop()
+})
+
 test('enrollment mantém setup somente no estado MFA e clear remove dados sensíveis', async () => {
   const harness = createHarness()
   harness.controller.start()
+  await prepareEmptyFactors(harness)
   await harness.controller.beginTotpEnrollment()
 
   assert.deepEqual(harness.controller.getState().enrollment.setup, {
@@ -268,6 +461,7 @@ test('challenge rejeita fator que não pertence ao fluxo atual', async () => {
 test('verify delega dados exatos, limpa fluxo e chama revalidação', async () => {
   const harness = createHarness()
   harness.controller.start()
+  await prepareEmptyFactors(harness)
   await harness.controller.beginTotpEnrollment()
   await harness.controller.beginTotpChallenge('enrollment-factor')
   const result = await harness.controller.verifyTotp('123456')
@@ -290,6 +484,7 @@ test('verify delega dados exatos, limpa fluxo e chama revalidação', async () =
 test('verify success não promove AAL2 manualmente', async () => {
   const harness = createHarness()
   harness.controller.start()
+  await prepareEmptyFactors(harness)
   await harness.controller.beginTotpEnrollment()
   await harness.controller.beginTotpChallenge('enrollment-factor')
   await harness.controller.verifyTotp('123456')
@@ -321,6 +516,7 @@ test('revalidação pode liberar somente AAL2 admin ativo', async () => {
       onChange() {},
     })
     controller.start()
+    await prepareEmptyFactors(harness, controller)
     await controller.beginTotpEnrollment()
     await controller.beginTotpChallenge('enrollment-factor')
     await controller.verifyTotp('123456')
@@ -352,6 +548,7 @@ test('revalidação inconsistente mantém acesso bloqueado', async () => {
     onChange() {},
   })
   controller.start()
+  await prepareEmptyFactors(harness, controller)
   await controller.beginTotpEnrollment()
   await controller.beginTotpChallenge('enrollment-factor')
   assert.equal(await controller.verifyTotp('123456'), false)
@@ -365,6 +562,7 @@ test('troca de usuário descarta enrollment stale e limpa flow', async () => {
   const harness = createHarness()
   harness.repository.enrollTotp = () => enrollmentResult.promise
   harness.controller.start()
+  await prepareEmptyFactors(harness)
 
   const pending = harness.controller.beginTotpEnrollment()
   harness.setAuthState(authStateFor('user-b'))
@@ -399,6 +597,7 @@ test('verify stale após signOut não revalida nem restaura flow', async () => {
   const harness = createHarness()
   harness.repository.verifyTotp = () => verifyResult.promise
   harness.controller.start()
+  await prepareEmptyFactors(harness)
   await harness.controller.beginTotpEnrollment()
   await harness.controller.beginTotpChallenge('enrollment-factor')
 
@@ -417,10 +616,11 @@ test('duplo enrollment e duplo verify concorrentes são controlados', async () =
   const harness = createHarness()
   harness.repository.enrollTotp = () => enrollmentResult.promise
   harness.controller.start()
+  await prepareEmptyFactors(harness)
   const enrollment = harness.controller.beginTotpEnrollment()
   await assert.rejects(
     harness.controller.beginTotpEnrollment(),
-    (error) => error.code === 'MFA_MUTATION_IN_PROGRESS',
+    (error) => error.code === 'MFA_ENROLLMENT_BLOCKED',
   )
   enrollmentResult.resolve({
     factor: { id: 'enrollment-factor', factorType: 'totp', status: 'unverified' },
@@ -455,6 +655,7 @@ test('unmount descarta resultado tardio e apaga estado em memória', async () =>
     },
   })
   controller.start()
+  await prepareEmptyFactors(harness, controller)
   const pending = controller.beginTotpEnrollment()
   controller.stop()
   const publicationsAtStop = publications
@@ -476,6 +677,7 @@ test('erro MFA é normalizado sem payload sensível', async () => {
     )
   }
   harness.controller.start()
+  await prepareEmptyFactors(harness)
   await assert.rejects(harness.controller.beginTotpEnrollment())
 
   const serialized = JSON.stringify(harness.controller.getState())

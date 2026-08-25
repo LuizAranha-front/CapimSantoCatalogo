@@ -21,6 +21,15 @@ function AdminMfaSetupPage() {
   const flow = getAdminAuthFlow(auth, auth.mfa)
   const adminReturnTo = getSafeAdminReturnPath(location.state?.adminReturnTo)
   const enrollment = auth.mfa.enrollment
+  const incompleteTotpFactor = auth.mfa.factors.find(
+    (factor) => factor.factorType === 'totp' && factor.status === 'unverified',
+  )
+  const canBeginEnrollment =
+    auth.isAuthenticated &&
+    auth.mfa.factorsLoaded &&
+    !auth.mfa.error &&
+    !auth.mfa.isMutating &&
+    auth.mfa.factors.length === 0
   const qrSource = getSafeTotpQrSource(enrollment?.setup?.qrCode)
   const clearMfaFlow = auth.clearMfaFlow
 
@@ -36,13 +45,16 @@ function AdminMfaSetupPage() {
       auth.assuranceLevel?.currentLevel === 'aal1' &&
       !auth.mfa.factorsLoaded &&
       !auth.mfa.isLoading &&
+      !auth.mfa.isMutating &&
       !auth.mfa.error &&
       !factorLoadStartedRef.current
     ) {
       factorLoadStartedRef.current = true
-      void auth.loadMfaFactors().catch(() => {
-        setPageError('Não foi possível verificar os fatores de autenticação.')
-      })
+      void auth.loadMfaFactors()
+        .then(() => setPageError(''))
+        .catch(() => {
+          setPageError('Não foi possível verificar os fatores de autenticação.')
+        })
     }
   }, [auth])
 
@@ -55,12 +67,22 @@ function AdminMfaSetupPage() {
   }, [adminReturnTo, flow, navigate])
 
   const beginEnrollment = async () => {
-    if (auth.mfa.isMutating) return
+    if (auth.mfa.isMutating || !canBeginEnrollment) return
     setPageError('')
     try {
       await auth.beginTotpEnrollment()
     } catch {
       setPageError('Não foi possível iniciar a configuração do autenticador.')
+    }
+  }
+
+  const removeIncompleteConfiguration = async () => {
+    if (auth.mfa.isMutating || !incompleteTotpFactor) return
+    setPageError('')
+    try {
+      await auth.removeIncompleteTotpFactor(incompleteTotpFactor.id)
+    } catch {
+      setPageError('Não foi possível remover a configuração incompleta.')
     }
   }
 
@@ -105,17 +127,42 @@ function AdminMfaSetupPage() {
         <h1>Configurar autenticador</h1>
         <p>Use um aplicativo autenticador para adicionar a verificação em duas etapas.</p>
 
-        {!enrollment && (
-          <button
-            className="admin-auth-primary"
-            type="button"
-            disabled={auth.mfa.isMutating || flow === ADMIN_AUTH_FLOW.LOADING}
-            onClick={beginEnrollment}
-          >
-            {auth.mfa.mutationOperation === 'enroll_totp'
-              ? 'Iniciando...'
-              : 'Configurar autenticador'}
-          </button>
+        {!enrollment && incompleteTotpFactor && (
+          <div className="admin-auth-setup">
+            <p className="admin-auth-notice" role="status">
+              Existe uma configuração de autenticador incompleta. Remova-a antes de iniciar uma nova.
+            </p>
+            <button
+              className="admin-auth-primary"
+              type="button"
+              disabled={auth.mfa.isMutating}
+              onClick={removeIncompleteConfiguration}
+            >
+              {auth.mfa.mutationOperation === 'remove_incomplete_totp'
+                ? 'Removendo...'
+                : 'Remover configuração incompleta'}
+            </button>
+          </div>
+        )}
+
+        {!enrollment && !incompleteTotpFactor && (
+          <>
+            {(!auth.mfa.factorsLoaded || auth.mfa.error) && (
+              <p className="admin-auth-notice" role="status">
+                A configuração permanece indisponível enquanto os fatores de autenticação não forem confirmados.
+              </p>
+            )}
+            <button
+              className="admin-auth-primary"
+              type="button"
+              disabled={flow === ADMIN_AUTH_FLOW.LOADING || !canBeginEnrollment}
+              onClick={beginEnrollment}
+            >
+              {auth.mfa.mutationOperation === 'enroll_totp'
+                ? 'Iniciando...'
+                : 'Configurar autenticador'}
+            </button>
+          </>
         )}
 
         {enrollment && (
