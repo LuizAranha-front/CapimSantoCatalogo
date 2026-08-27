@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import {
@@ -12,33 +11,8 @@ import '../pages/admin/AdminAuthPages.css'
 function AdminRouteGuard() {
   const auth = useAuth()
   const location = useLocation()
-  const factorsRequestUserRef = useRef(null)
-  const flow = getAdminAuthFlow(auth, auth.mfa)
+  const flow = getAdminAuthFlow(auth)
   const adminReturnTo = getSafeAdminReturnPath(location.pathname)
-
-  useEffect(() => {
-    const userId = auth.user?.id
-
-    if (!auth.isAuthenticated || auth.assuranceLevel?.currentLevel !== 'aal1') {
-      factorsRequestUserRef.current = null
-    }
-
-    const shouldLoadFactors =
-      auth.isAuthenticated &&
-      auth.isReady &&
-      !auth.isLoading &&
-      !auth.error &&
-      auth.assuranceLevel?.currentLevel === 'aal1' &&
-      !auth.mfa.factorsLoaded &&
-      !auth.mfa.isLoading &&
-      !auth.mfa.error &&
-      factorsRequestUserRef.current !== userId
-
-    if (!shouldLoadFactors) return
-
-    factorsRequestUserRef.current = userId
-    void auth.loadMfaFactors().catch(() => {})
-  }, [auth])
 
   if (flow === ADMIN_AUTH_FLOW.LOADING) {
     return (

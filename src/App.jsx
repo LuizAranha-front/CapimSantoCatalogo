@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import './App.css'
 import ProductDetail from './pages/ProductDetail'
 import CartPage from './pages/CartPage'
 import ProductFormPage from './pages/admin/ProductFormPage'
 import ProductListPage from './pages/admin/ProductListPage'
 import AdminLoginPage from './pages/admin/AdminLoginPage'
-import AdminMfaPage from './pages/admin/AdminMfaPage'
-import AdminMfaSetupPage from './pages/admin/AdminMfaSetupPage'
 import AdminUnauthorizedPage from './pages/admin/AdminUnauthorizedPage'
 import { useCatalog } from './context/CatalogContext'
 import { CatalogProvider } from './context/CatalogProvider'
@@ -329,8 +327,8 @@ function App() {
               <Route path="/admin/products/:id" element={<ProductFormPage />} />
             </Route>
             <Route path="/admin/login" element={<AdminLoginPage />} />
-            <Route path="/admin/mfa/setup" element={<AdminMfaSetupPage />} />
-            <Route path="/admin/mfa" element={<AdminMfaPage />} />
+            <Route path="/admin/mfa/setup" element={<Navigate to="/admin/login" replace />} />
+            <Route path="/admin/mfa" element={<Navigate to="/admin/login" replace />} />
             <Route path="/admin/unauthorized" element={<AdminUnauthorizedPage />} />
           </Routes>
         </CartProvider>

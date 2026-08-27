@@ -2,8 +2,6 @@ export const ADMIN_AUTH_FLOW = Object.freeze({
   UNAVAILABLE: 'unavailable',
   LOADING: 'loading',
   LOGIN: 'login',
-  MFA_SETUP: 'mfa-setup',
-  MFA_CHALLENGE: 'mfa-challenge',
   UNAUTHORIZED: 'unauthorized',
   ADMIN: 'admin',
 })
@@ -21,8 +19,6 @@ export function getSafeAdminReturnPath(value) {
 export function getAdminAuthDestination(flow, returnPath) {
   const destinations = {
     [ADMIN_AUTH_FLOW.LOGIN]: '/admin/login',
-    [ADMIN_AUTH_FLOW.MFA_SETUP]: '/admin/mfa/setup',
-    [ADMIN_AUTH_FLOW.MFA_CHALLENGE]: '/admin/mfa',
     [ADMIN_AUTH_FLOW.UNAUTHORIZED]: '/admin/unauthorized',
   }
 
@@ -58,7 +54,7 @@ export function getSafeTotpQrSource(value) {
     : null
 }
 
-export function getAdminAuthFlow(authState, mfaState) {
+export function getAdminAuthFlow(authState) {
   if (!authState?.authAvailable || !authState?.isConfigured) {
     return ADMIN_AUTH_FLOW.UNAVAILABLE
   }
@@ -75,34 +71,14 @@ export function getAdminAuthFlow(authState, mfaState) {
     return ADMIN_AUTH_FLOW.LOGIN
   }
 
-  const assuranceLevel = authState.assuranceLevel?.currentLevel
-  const contextLevel = authState.adminAccessContext?.currentAal
-
-  if (!assuranceLevel || !contextLevel || assuranceLevel !== contextLevel) {
+  if (!authState.adminAccessContext) {
     return ADMIN_AUTH_FLOW.UNAVAILABLE
   }
 
-  if (assuranceLevel === 'aal2') {
-    return authState.canAccessAdminUi === true &&
-      authState.adminAccessContext?.isAdmin === true &&
-      authState.adminAccessContext?.isActive === true
-      ? ADMIN_AUTH_FLOW.ADMIN
-      : ADMIN_AUTH_FLOW.UNAUTHORIZED
-  }
-
-  if (assuranceLevel !== 'aal1') {
-    return ADMIN_AUTH_FLOW.UNAVAILABLE
-  }
-
-  if (mfaState?.error && mfaState.error.kind !== 'recoverable') {
-    return ADMIN_AUTH_FLOW.UNAVAILABLE
-  }
-
-  if (mfaState?.isLoading || !mfaState?.factorsLoaded) {
-    return ADMIN_AUTH_FLOW.LOADING
-  }
-
-  return getVerifiedTotpFactors(mfaState).length > 0
-    ? ADMIN_AUTH_FLOW.MFA_CHALLENGE
-    : ADMIN_AUTH_FLOW.MFA_SETUP
+  return authState.canAccessAdminUi === true &&
+    authState.adminAccessContext.isAdmin === true &&
+    authState.adminAccessContext.isActive === true &&
+    authState.adminAccessContext.role === 'admin'
+    ? ADMIN_AUTH_FLOW.ADMIN
+    : ADMIN_AUTH_FLOW.UNAUTHORIZED
 }

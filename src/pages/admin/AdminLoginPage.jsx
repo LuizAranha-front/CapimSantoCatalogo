@@ -16,31 +16,9 @@ function AdminLoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [formError, setFormError] = useState('')
-  const factorsRequestUserRef = useRef(null)
   const lastDestinationRef = useRef(null)
-  const flow = getAdminAuthFlow(auth, auth.mfa)
+  const flow = getAdminAuthFlow(auth)
   const adminReturnTo = getSafeAdminReturnPath(location.state?.adminReturnTo)
-
-  useEffect(() => {
-    const userId = auth.user?.id
-    const shouldLoadFactors =
-      auth.isAuthenticated &&
-      auth.isReady &&
-      !auth.isLoading &&
-      !auth.error &&
-      auth.assuranceLevel?.currentLevel === 'aal1' &&
-      !auth.mfa.factorsLoaded &&
-      !auth.mfa.isLoading &&
-      !auth.mfa.error &&
-      factorsRequestUserRef.current !== userId
-
-    if (!shouldLoadFactors) return
-
-    factorsRequestUserRef.current = userId
-    void auth.loadMfaFactors().catch(() => {
-      setFormError('Não foi possível verificar os fatores de autenticação.')
-    })
-  }, [auth])
 
   useEffect(() => {
     const destination = getAdminAuthDestination(flow, adminReturnTo)
@@ -57,6 +35,7 @@ function AdminLoginPage() {
     setFormError('')
     try {
       await auth.signIn(email, password)
+      await auth.refreshAuthState()
     } catch {
       setFormError('Não foi possível entrar com as credenciais informadas.')
     } finally {
@@ -80,7 +59,7 @@ function AdminLoginPage() {
       <main className="admin-auth-page">
         <section className="admin-auth-card" role="status">
           <h1>Verificando acesso</h1>
-          <p>Aguarde enquanto confirmamos a sessão e os fatores de autenticação.</p>
+          <p>Aguarde enquanto confirmamos a sessão e o acesso administrativo.</p>
         </section>
       </main>
     )

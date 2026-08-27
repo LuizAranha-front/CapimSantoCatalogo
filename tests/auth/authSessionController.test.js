@@ -150,7 +150,7 @@ test('erro ao restaurar sessão termina ready e fail-closed', async () => {
   controller.stop()
 })
 
-test('erro ao consultar assurance level remove contexto e acesso', async () => {
+test('erro ao consultar assurance level preserva contexto e acesso administrativo', async () => {
   const fake = createRepository({ session: sessionFor('user-1') })
   fake.repository.getAssuranceLevel = async () => {
     throw Object.assign(new Error('Falha'), { code: 'AAL_FAILED' })
@@ -159,10 +159,10 @@ test('erro ao consultar assurance level remove contexto e acesso', async () => {
   controller.start()
 
   await waitFor(() => controller.getState().isReady)
-  assert.equal(controller.getState().error.code, 'AAL_FAILED')
+  assert.equal(controller.getState().error, null)
   assert.equal(controller.getState().assuranceLevel, null)
-  assert.equal(controller.getState().adminAccessContext, null)
-  assert.equal(controller.getState().canAccessAdminUi, false)
+  assert.deepEqual(controller.getState().adminAccessContext, activeAdminContext())
+  assert.equal(controller.getState().canAccessAdminUi, true)
   controller.stop()
 })
 
@@ -213,17 +213,17 @@ test('resultado stale do usuário A não sobrescreve usuário B', async () => {
   contextB.resolve(activeAdminContext('aal1'))
   await waitFor(() => controller.getState().isReady)
   assert.equal(controller.getState().user.id, 'user-b')
-  assert.equal(controller.getState().canAccessAdminUi, false)
+  assert.equal(controller.getState().canAccessAdminUi, true)
 
   assuranceA.resolve({ currentLevel: 'aal2', nextLevel: 'aal2' })
   contextA.resolve(activeAdminContext('aal2'))
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(controller.getState().user.id, 'user-b')
-  assert.equal(controller.getState().canAccessAdminUi, false)
+  assert.equal(controller.getState().canAccessAdminUi, true)
   controller.stop()
 })
 
-test('TOKEN_REFRESHED reavalia AAL2 para AAL1 e remove acesso', async () => {
+test('TOKEN_REFRESHED de AAL2 para AAL1 preserva acesso administrativo', async () => {
   const assuranceQueue = [
     { currentLevel: 'aal2', nextLevel: 'aal2' },
     { currentLevel: 'aal1', nextLevel: 'aal2' },
@@ -241,7 +241,7 @@ test('TOKEN_REFRESHED reavalia AAL2 para AAL1 e remove acesso', async () => {
   fake.emit('TOKEN_REFRESHED', sessionFor('user-1'))
   await waitFor(() => controller.getState().isReady && !controller.getState().isLoading)
   assert.equal(controller.getState().assuranceLevel.currentLevel, 'aal1')
-  assert.equal(controller.getState().canAccessAdminUi, false)
+  assert.equal(controller.getState().canAccessAdminUi, true)
   controller.stop()
 })
 
@@ -303,7 +303,7 @@ test('start/stop/start cria um listener por lifecycle sem deixar órfão', async
   })
 })
 
-test('divergência de AAL durante evento permanece fail-closed', async () => {
+test('divergência de AAL durante evento não bloqueia admin ativo', async () => {
   const fake = createRepository({
     session: sessionFor('user-1'),
     assuranceLevel: { currentLevel: 'aal2', nextLevel: 'aal2' },
@@ -314,7 +314,7 @@ test('divergência de AAL durante evento permanece fail-closed', async () => {
   await waitFor(() => controller.getState().isReady)
 
   assert.equal(controller.getState().isAal2, false)
-  assert.equal(controller.getState().canAccessAdminUi, false)
+  assert.equal(controller.getState().canAccessAdminUi, true)
   controller.stop()
 })
 
@@ -400,11 +400,11 @@ test('SIGNED_IN posterior ao login reavalia AAL1 e contexto', async () => {
   await waitFor(() => controller.getState().isReady && controller.getState().isAuthenticated)
   assert.equal(controller.getState().assuranceLevel.currentLevel, 'aal1')
   assert.equal(controller.getState().isAdminActive, true)
-  assert.equal(controller.getState().canAccessAdminUi, false)
+  assert.equal(controller.getState().canAccessAdminUi, true)
   controller.stop()
 })
 
-test('refreshAuthState libera AAL2 somente após confirmação completa', async () => {
+test('refreshAuthState permanece fail-closed durante recarga do contexto', async () => {
   const fake = createRepository({
     session: sessionFor('user-1'),
     assuranceLevel: { currentLevel: 'aal1', nextLevel: 'aal2' },
@@ -416,7 +416,7 @@ test('refreshAuthState libera AAL2 somente após confirmação completa', async 
   const controller = createAuthSessionController({ repository: fake.repository, onChange() {} })
   controller.start()
   await waitFor(() => controller.getState().isReady)
-  assert.equal(controller.getState().canAccessAdminUi, false)
+  assert.equal(controller.getState().canAccessAdminUi, true)
 
   level = 'aal2'
   const pending = controller.refreshAuthState()

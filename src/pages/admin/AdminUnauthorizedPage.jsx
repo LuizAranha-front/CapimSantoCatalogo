@@ -14,7 +14,7 @@ function AdminUnauthorizedPage() {
   const navigate = useNavigate()
   const [pageError, setPageError] = useState('')
   const lastDestinationRef = useRef(null)
-  const flow = getAdminAuthFlow(auth, auth.mfa)
+  const flow = getAdminAuthFlow(auth)
   const adminReturnTo = getSafeAdminReturnPath(location.state?.adminReturnTo)
 
   useEffect(() => {

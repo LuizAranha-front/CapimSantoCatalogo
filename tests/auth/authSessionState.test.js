@@ -60,6 +60,14 @@ test('Auth sem configuração fica indisponível sem criar repository', () => {
   })
 })
 
+test('canAccessAdminUi exige configuração mesmo com Auth disponível', () => {
+  const state = authenticatedState()
+  const notConfigured = deriveAuthSessionState({ ...state, isConfigured: false })
+
+  assert.equal(notConfigured.authAvailable, true)
+  assert.equal(notConfigured.canAccessAdminUi, false)
+})
+
 test('estado sem sessão fica ready e não autenticado', () => {
   const state = createUnauthenticatedAuthState()
   assert.equal(state.isReady, true)
@@ -68,12 +76,12 @@ test('estado sem sessão fica ready e não autenticado', () => {
   assert.equal(state.adminAccessContext, null)
 })
 
-test('admin ativo AAL1 não acessa UI', () => {
+test('admin ativo AAL1 acessa UI sem requisito MFA', () => {
   const state = authenticatedState({ level: 'aal1' })
   assert.equal(state.isAdminActive, true)
   assert.equal(state.isAal2, false)
   assert.equal(state.requiresMfa, true)
-  assert.equal(state.canAccessAdminUi, false)
+  assert.equal(state.canAccessAdminUi, true)
 })
 
 test('admin ativo AAL2 possui acesso derivado de UI', () => {
@@ -87,6 +95,26 @@ test('admin ativo AAL2 possui acesso derivado de UI', () => {
 test('não-admin e admin inativo permanecem fail-closed', () => {
   assert.equal(authenticatedState({ isAdmin: false }).canAccessAdminUi, false)
   assert.equal(authenticatedState({ isActive: false }).canAccessAdminUi, false)
+})
+
+test('role administrativa inválida permanece fail-closed', () => {
+  const state = authenticatedState()
+  const invalidRole = deriveAuthSessionState({
+    ...state,
+    adminAccessContext: { ...state.adminAccessContext, role: 'editor' },
+  })
+
+  assert.equal(invalidRole.isAdmin, false)
+  assert.equal(invalidRole.canAccessAdminUi, false)
+})
+
+test('assuranceLevel ausente e requiresMfa não bloqueiam admin ativo', () => {
+  const state = authenticatedState({ level: 'aal1', requiresMfa: true })
+  const withoutAssurance = deriveAuthSessionState({ ...state, assuranceLevel: null })
+
+  assert.equal(withoutAssurance.isAal2, false)
+  assert.equal(withoutAssurance.requiresMfa, true)
+  assert.equal(withoutAssurance.canAccessAdminUi, true)
 })
 
 test('erro de contexto remove acesso e contexto ausente não é inventado', () => {
@@ -105,10 +133,10 @@ test('erro de contexto remove acesso e contexto ausente não é inventado', () =
   assert.equal(withoutContext.canAccessAdminUi, false)
 })
 
-test('divergência entre AAL do SDK e contexto administrativo é fail-closed', () => {
+test('divergência entre AAL do SDK e contexto não bloqueia admin ativo', () => {
   const state = authenticatedState({ level: 'aal2', contextLevel: 'aal1' })
   assert.equal(state.isAal2, false)
-  assert.equal(state.canAccessAdminUi, false)
+  assert.equal(state.canAccessAdminUi, true)
 })
 
 test('estado público allowlisted não preserva sessão bruta ou tokens', () => {

@@ -167,7 +167,7 @@ test('fatores são allowlisted e distinguem verified de unverified', async () =>
   ])
   assert.equal(Object.hasOwn(harness.controller.getState().factors[0], 'ignored'), false)
   assert.equal(harness.getAuthState().assuranceLevel.currentLevel, 'aal1')
-  assert.equal(harness.getAuthState().canAccessAdminUi, false)
+  assert.equal(harness.getAuthState().canAccessAdminUi, true)
   harness.controller.stop()
 })
 
@@ -442,7 +442,7 @@ test('enrollment mantém setup somente no estado MFA e clear remove dados sensí
     uri: 'otpauth://synthetic-only',
     secret: 'SYNTHETIC-TOTP-SECRET',
   })
-  assert.equal(harness.getAuthState().canAccessAdminUi, false)
+  assert.equal(harness.getAuthState().canAccessAdminUi, true)
 
   harness.controller.clearMfaFlow()
   assert.equal(harness.controller.getState().enrollment, null)
@@ -636,11 +636,11 @@ test('verify success não promove AAL2 manualmente', async () => {
   await harness.controller.verifyTotp('123456')
 
   assert.equal(harness.getAuthState().assuranceLevel.currentLevel, 'aal1')
-  assert.equal(harness.getAuthState().canAccessAdminUi, false)
+  assert.equal(harness.getAuthState().canAccessAdminUi, true)
   harness.controller.stop()
 })
 
-test('revalidação pode liberar somente AAL2 admin ativo', async () => {
+test('revalidação preserva decisão por cadastro administrativo ativo', async () => {
   for (const scenario of [
     { isAdmin: true, isActive: true, expected: true },
     { isAdmin: false, isActive: false, expected: false },
@@ -671,7 +671,7 @@ test('revalidação pode liberar somente AAL2 admin ativo', async () => {
   }
 })
 
-test('revalidação inconsistente mantém acesso bloqueado', async () => {
+test('erro de revalidação MFA não revoga acesso administrativo independente', async () => {
   let authState = authStateFor('user-a')
   const harness = createHarness({ initialAuthState: authState })
   const controller = createAuthMfaController({
@@ -698,7 +698,7 @@ test('revalidação inconsistente mantém acesso bloqueado', async () => {
   await controller.beginTotpEnrollment()
   await controller.beginTotpChallenge('enrollment-factor')
   assert.equal(await controller.verifyTotp('123456'), false)
-  assert.equal(authState.canAccessAdminUi, false)
+  assert.equal(authState.canAccessAdminUi, true)
   assert.equal(controller.getState().error.code, 'MFA_REVALIDATION_FAILED')
   controller.stop()
 })

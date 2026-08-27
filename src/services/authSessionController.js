@@ -99,7 +99,7 @@ export function createAuthSessionController({ repository, onChange }) {
 
     try {
       const [assuranceLevel, adminAccessContext] = await Promise.all([
-        repository.getAssuranceLevel(),
+        repository.getAssuranceLevel().catch(() => null),
         repository.getAdminAccessContext(),
       ])
 

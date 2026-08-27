@@ -57,7 +57,9 @@ export function deriveAuthSessionState(input) {
       }
     : null
   const hasError = Boolean(input.error)
-  const isAdmin = !hasError && adminAccessContext?.isAdmin === true
+  const hasValidAdminRole = adminAccessContext?.role === 'admin'
+  const isAdmin =
+    !hasError && adminAccessContext?.isAdmin === true && hasValidAdminRole
   const isAdminActive = isAdmin && adminAccessContext.isActive === true
   const aalSourcesAgree =
     assuranceLevel !== null &&
@@ -68,12 +70,12 @@ export function deriveAuthSessionState(input) {
     !hasError && adminAccessContext?.requiresMfa === true
   const canAccessAdminUi = Boolean(
     input.authAvailable &&
+      input.isConfigured &&
       input.isReady &&
       !input.isLoading &&
       !hasError &&
       isAuthenticated &&
-      isAdminActive &&
-      isAal2,
+      isAdminActive,
   )
 
   return {
