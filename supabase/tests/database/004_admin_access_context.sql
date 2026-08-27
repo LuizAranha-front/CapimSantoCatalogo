@@ -1,5 +1,5 @@
 begin;
-select plan(22);
+select plan(25);
 
 insert into auth.users(id,email) values
   ('40000000-0000-0000-0000-000000000001','active-admin-context@test.local'),
@@ -25,6 +25,28 @@ select is(
   1::bigint,
   'I RPC has exactly one zero-argument overload'
 );
+select is(
+  (select p.provolatile::text from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+   where n.nspname='api' and p.proname='admin_get_access_context' and p.pronargs=0),
+  's'::text,
+  'I RPC is STABLE'
+);
+select ok(
+  (select p.prosecdef from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+   where n.nspname='api' and p.proname='admin_get_access_context' and p.pronargs=0),
+  'I RPC uses SECURITY DEFINER'
+);
+select ok(
+  (select p.proconfig @> array['search_path=""'] from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+   where n.nspname='api' and p.proname='admin_get_access_context' and p.pronargs=0),
+  'I RPC fixes an empty search_path'
+);
+select is(
+  (select pg_get_userbyid(p.proowner) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+   where n.nspname='api' and p.proname='admin_get_access_context' and p.pronargs=0),
+  'postgres'::name,
+  'I RPC remains owned by postgres'
+);
 
 set local role anon;
 select set_config('request.jwt.claims','{"role":"anon","aal":"aal1"}',true);
@@ -33,34 +55,29 @@ reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"40000000-0000-0000-0000-000000000003","role":"authenticated","aal":"aal1"}',true);
-select is(api.admin_get_access_context(), '{"role": null, "isAdmin": false, "isActive": false, "currentAal": "aal1", "requiresMfa": false}'::jsonb, 'C regular authenticated user is not admin');
+select is(api.admin_get_access_context(), '{"role": null, "isAdmin": false, "isActive": false}'::jsonb, 'C regular authenticated user is not admin');
+select ok(not api.admin_get_access_context() ? 'currentAal', 'E currentAal is absent from the contract');
+select ok(not api.admin_get_access_context() ? 'requiresMfa', 'F requiresMfa is absent from the contract');
 
-select set_config('request.jwt.claims','{"sub":"40000000-0000-0000-0000-000000000003","role":"admin","aal":"aal2"}',true);
+select set_config('request.jwt.claims','{"sub":"40000000-0000-0000-0000-000000000003","role":"admin","aal":"aal2","user_metadata":{"role":"admin"},"app_metadata":{"role":"admin"}}',true);
 select is(api.admin_get_access_context()->>'role', null, 'H forged JWT role is ignored');
-select is((api.admin_get_access_context()->>'isAdmin')::boolean, false, 'H forged JWT role cannot create admin authority');
+select is((api.admin_get_access_context()->>'isAdmin')::boolean, false, 'G/H forged JWT claims and metadata cannot create admin authority');
 
 select set_config('request.jwt.claims','{"sub":"40000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal1"}',true);
-select is(api.admin_get_access_context(), '{"role": "admin", "isAdmin": true, "isActive": true, "currentAal": "aal1", "requiresMfa": false}'::jsonb, 'D active admin AAL1 does not require MFA');
+select is(api.admin_get_access_context(), '{"role": "admin", "isAdmin": true, "isActive": true}'::jsonb, 'D active admin AAL1 receives active context');
 select lives_ok($$select api.admin_create_category('AAL1 allowed')$$, 'L existing admin RPC allows active admin AAL1');
 
 select set_config('request.jwt.claims','{"sub":"40000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal2"}',true);
-select is(api.admin_get_access_context(), '{"role": "admin", "isAdmin": true, "isActive": true, "currentAal": "aal2", "requiresMfa": false}'::jsonb, 'E active admin AAL2 does not require MFA');
+select is(api.admin_get_access_context(), '{"role": "admin", "isAdmin": true, "isActive": true}'::jsonb, 'D active admin response does not depend on AAL');
 select lives_ok($$select api.admin_create_category('Context Test Category')$$, 'M active admin AAL2 still uses existing admin RPC');
 
 select set_config('request.jwt.claims','{"sub":"40000000-0000-0000-0000-000000000002","role":"authenticated","aal":"aal1"}',true);
-select is(api.admin_get_access_context(), '{"role": "admin", "isAdmin": true, "isActive": false, "currentAal": "aal1", "requiresMfa": false}'::jsonb, 'F inactive admin AAL1 is not unlockable by MFA');
+select is(api.admin_get_access_context(), '{"role": "admin", "isAdmin": true, "isActive": false}'::jsonb, 'C inactive admin receives inactive context');
 select throws_ok($$select api.admin_create_category('Inactive AAL1 forbidden')$$, '42501', 'ACTIVE_ADMIN_REQUIRED', 'M inactive admin AAL1 cannot write');
 
 select set_config('request.jwt.claims','{"sub":"40000000-0000-0000-0000-000000000002","role":"authenticated","aal":"aal2"}',true);
-select is(api.admin_get_access_context(), '{"role": "admin", "isAdmin": true, "isActive": false, "currentAal": "aal2", "requiresMfa": false}'::jsonb, 'G inactive admin AAL2 remains inactive');
+select is(api.admin_get_access_context(), '{"role": "admin", "isAdmin": true, "isActive": false}'::jsonb, 'C inactive admin response does not depend on AAL');
 select throws_ok($$select api.admin_create_category('Inactive AAL2 forbidden')$$, '42501', 'ACTIVE_ADMIN_REQUIRED', 'M inactive admin AAL2 cannot write');
-
-select set_config('request.jwt.claims','{"sub":"40000000-0000-0000-0000-000000000003","role":"authenticated","aal":"invalid"}',true);
-select is(api.admin_get_access_context()->>'currentAal', 'aal1', 'invalid AAL fails closed to AAL1');
-
-select set_config('request.jwt.claims','{"sub":"40000000-0000-0000-0000-000000000001","role":"authenticated"}',true);
-select is(api.admin_get_access_context()->>'currentAal', 'aal1', 'missing AAL fails closed to AAL1');
-select is((api.admin_get_access_context()->>'requiresMfa')::boolean, false, 'missing AAL does not create an administrative MFA requirement');
 
 select set_config('request.jwt.claims','{"sub":"40000000-0000-0000-0000-000000000003","role":"authenticated","aal":"aal2","user_id":"40000000-0000-0000-0000-000000000004"}',true);
 select is((api.admin_get_access_context()->>'isAdmin')::boolean, false, 'J user A cannot query user B context through forged claim');
