@@ -87,7 +87,6 @@ export function createAuthSessionController({ repository, onChange }) {
     publish(
       deriveAuthSessionState({
         user,
-        assuranceLevel: null,
         adminAccessContext: null,
         isLoading: true,
         isReady: false,
@@ -98,17 +97,13 @@ export function createAuthSessionController({ repository, onChange }) {
     )
 
     try {
-      const [assuranceLevel, adminAccessContext] = await Promise.all([
-        repository.getAssuranceLevel().catch(() => null),
-        repository.getAdminAccessContext(),
-      ])
+      const adminAccessContext = await repository.getAdminAccessContext()
 
       if (!isCurrent(requestGeneration, user.id)) return false
 
       publish(
         deriveAuthSessionState({
           user,
-          assuranceLevel,
           adminAccessContext,
           isLoading: false,
           isReady: true,
@@ -124,7 +119,6 @@ export function createAuthSessionController({ repository, onChange }) {
       publish(
         deriveAuthSessionState({
           user,
-          assuranceLevel: null,
           adminAccessContext: null,
           isLoading: false,
           isReady: true,
@@ -277,7 +271,6 @@ export function createAuthSessionController({ repository, onChange }) {
     publish(
       deriveAuthSessionState({
         user: currentUser,
-        assuranceLevel: null,
         adminAccessContext: null,
         isLoading: true,
         isReady: false,
@@ -304,7 +297,6 @@ export function createAuthSessionController({ repository, onChange }) {
         publish(
           deriveAuthSessionState({
             user: currentUser,
-            assuranceLevel: null,
             adminAccessContext: null,
             isLoading: false,
             isReady: true,

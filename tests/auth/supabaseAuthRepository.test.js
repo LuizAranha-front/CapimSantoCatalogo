@@ -58,53 +58,6 @@ function createClient(overrides = {}) {
       calls.push(['updateUser', attributes])
       return { data: { user: { id: 'user-1', email: 'admin@example.test' } }, error: null }
     },
-    mfa: {
-      getAuthenticatorAssuranceLevel: async () => ({
-        data: {
-          currentLevel: 'aal1',
-          nextLevel: 'aal2',
-          currentAuthenticationMethods: [{ method: 'password', timestamp: 456 }],
-        },
-        error: null,
-      }),
-      listFactors: async () => ({
-        data: {
-          all: [{
-            id: 'factor-1',
-            friendly_name: 'Authenticator',
-            factor_type: 'totp',
-            status: 'verified',
-            created_at: '2026-08-24T00:00:00Z',
-            updated_at: '2026-08-24T00:00:00Z',
-          }],
-        },
-        error: null,
-      }),
-      enroll: async (params) => {
-        calls.push(['enroll', params])
-        return {
-          data: {
-            id: 'factor-2',
-            factor_type: 'totp',
-            status: 'unverified',
-            totp: { qr_code: 'qr', uri: 'uri', secret: 'temporary-secret' },
-          },
-          error: null,
-        }
-      },
-      challenge: async (params) => {
-        calls.push(['challenge', params])
-        return { data: { id: 'challenge-1' }, error: null }
-      },
-      verify: async (params) => {
-        calls.push(['verify', params])
-        return { data: { access_token: 'not-returned' }, error: null }
-      },
-      unenroll: async (params) => {
-        calls.push(['unenroll', params])
-        return { error: null }
-      },
-    },
     ...overrides.auth,
   }
   const rpc = overrides.rpc ?? (async (...args) => {
@@ -114,8 +67,6 @@ function createClient(overrides = {}) {
         isAdmin: true,
         isActive: true,
         role: 'admin',
-        currentAal: 'aal2',
-        requiresMfa: false,
         ignored: 'not-allowlisted',
       },
       error: null,
@@ -210,47 +161,6 @@ test('subscription normaliza sessão e pode ser removida', () => {
   assert.deepEqual(calls.at(-1), ['unsubscribe'])
 })
 
-test('assurance level e fatores MFA são normalizados', async () => {
-  const { client } = createClient()
-  const repository = new SupabaseAuthRepository(client)
-
-  assert.deepEqual(await repository.getAssuranceLevel(), {
-    currentLevel: 'aal1',
-    nextLevel: 'aal2',
-    currentAuthenticationMethods: [{ method: 'password', timestamp: 456 }],
-  })
-  assert.deepEqual(await repository.listFactors(), [{
-    id: 'factor-1',
-    friendlyName: 'Authenticator',
-    factorType: 'totp',
-    status: 'verified',
-    createdAt: '2026-08-24T00:00:00Z',
-    updatedAt: '2026-08-24T00:00:00Z',
-  }])
-})
-
-test('MFA delega enroll, challenge e verify sem persistência própria', async () => {
-  const { client, calls } = createClient()
-  const repository = new SupabaseAuthRepository(client)
-
-  const enrollment = await repository.enrollTotp()
-  assert.equal(enrollment.totp.secret, 'temporary-secret')
-  assert.deepEqual(await repository.challengeTotp('factor-2'), { id: 'challenge-1' })
-  assert.deepEqual(
-    await repository.verifyTotp('factor-2', 'challenge-1', '123456'),
-    { verified: true },
-  )
-  await repository.unenrollFactor('factor-2')
-
-  assert.deepEqual(calls.filter(([name]) => ['enroll', 'challenge', 'verify', 'unenroll'].includes(name)), [
-    ['enroll', { factorType: 'totp' }],
-    ['challenge', { factorId: 'factor-2' }],
-    ['verify', { factorId: 'factor-2', challengeId: 'challenge-1', code: '123456' }],
-    ['unenroll', { factorId: 'factor-2' }],
-  ])
-  assert.equal(calls.some(([name]) => /storage|persist/i.test(name)), false)
-})
-
 test('password reset e update delegam sem expor senha', async () => {
   const { client, calls } = createClient()
   const repository = new SupabaseAuthRepository(client)
@@ -277,10 +187,24 @@ test('admin_get_access_context usa schema api, RPC sem parâmetros e allowlist',
     isAdmin: true,
     isActive: true,
     role: 'admin',
-    currentAal: 'aal2',
-    requiresMfa: false,
   })
   assert.equal(Object.hasOwn(result, 'ignored'), false)
+})
+
+test('repository não expõe operações de segundo fator', () => {
+  const { client } = createClient()
+  const repository = new SupabaseAuthRepository(client)
+
+  for (const method of [
+    'getAssuranceLevel',
+    'listFactors',
+    'enrollTotp',
+    'challengeTotp',
+    'verifyTotp',
+    'unenrollFactor',
+  ]) {
+    assert.equal(typeof repository[method], 'undefined')
+  }
 })
 
 test('retorno inesperado de admin_get_access_context falha controladamente', async () => {

@@ -27,33 +27,6 @@ export function getAdminAuthDestination(flow, returnPath) {
     : destinations[flow] ?? null
 }
 
-export function getVerifiedTotpFactors(mfaState) {
-  return Array.isArray(mfaState?.factors)
-    ? mfaState.factors.filter(
-        (factor) =>
-          factor?.factorType === 'totp' && factor?.isVerified === true,
-      )
-    : []
-}
-
-export function getSingleUnverifiedTotpFactor(mfaState) {
-  if (!Array.isArray(mfaState?.factors) || mfaState.factors.length !== 1) {
-    return null
-  }
-
-  const [factor] = mfaState.factors
-  return factor?.factorType === 'totp' && factor?.status === 'unverified'
-    ? factor
-    : null
-}
-
-export function getSafeTotpQrSource(value) {
-  return typeof value === 'string' &&
-    /^data:image\/(?:svg\+xml|png)(?:;[^,]*)?,/i.test(value)
-    ? value
-    : null
-}
-
 export function getAdminAuthFlow(authState) {
   if (!authState?.authAvailable || !authState?.isConfigured) {
     return ADMIN_AUTH_FLOW.UNAVAILABLE

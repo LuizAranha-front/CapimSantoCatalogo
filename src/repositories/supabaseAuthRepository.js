@@ -44,27 +44,13 @@ function normalizeSession(session) {
   }
 }
 
-function normalizeFactor(factor) {
-  return {
-    id: typeof factor?.id === 'string' ? factor.id : null,
-    friendlyName:
-      typeof factor?.friendly_name === 'string' ? factor.friendly_name : null,
-    factorType: typeof factor?.factor_type === 'string' ? factor.factor_type : null,
-    status: typeof factor?.status === 'string' ? factor.status : null,
-    createdAt: typeof factor?.created_at === 'string' ? factor.created_at : null,
-    updatedAt: typeof factor?.updated_at === 'string' ? factor.updated_at : null,
-  }
-}
-
 function normalizeAdminAccessContext(value) {
   const isValid =
     value &&
     typeof value === 'object' &&
     typeof value.isAdmin === 'boolean' &&
     typeof value.isActive === 'boolean' &&
-    (value.role === null || value.role === 'admin') &&
-    ['aal1', 'aal2'].includes(value.currentAal) &&
-    typeof value.requiresMfa === 'boolean'
+    (value.role === null || value.role === 'admin')
 
   if (!isValid) {
     throw new AuthRepositoryError(
@@ -77,8 +63,6 @@ function normalizeAdminAccessContext(value) {
     isAdmin: value.isAdmin,
     isActive: value.isActive,
     role: value.role,
-    currentAal: value.currentAal,
-    requiresMfa: value.requiresMfa,
   }
 }
 
@@ -140,95 +124,6 @@ export class SupabaseAuthRepository {
     }
 
     return () => unsubscribe.call(data.subscription)
-  }
-
-  async getAssuranceLevel() {
-    try {
-      const data = unwrap(
-        await this.client.auth.mfa.getAuthenticatorAssuranceLevel(),
-        'ASSURANCE_LEVEL_FAILED',
-      )
-      return {
-        currentLevel: data?.currentLevel ?? null,
-        nextLevel: data?.nextLevel ?? null,
-        currentAuthenticationMethods: Array.isArray(data?.currentAuthenticationMethods)
-          ? data.currentAuthenticationMethods.map((method) => ({
-              method: typeof method?.method === 'string' ? method.method : null,
-              timestamp: Number.isFinite(method?.timestamp) ? method.timestamp : null,
-            }))
-          : [],
-      }
-    } catch (error) {
-      throw normalizeError(error, 'ASSURANCE_LEVEL_FAILED')
-    }
-  }
-
-  async listFactors() {
-    try {
-      const data = unwrap(await this.client.auth.mfa.listFactors(), 'LIST_FACTORS_FAILED')
-      const factors = Array.isArray(data?.all)
-        ? data.all
-        : [...(data?.totp ?? []), ...(data?.phone ?? [])]
-      return factors.map(normalizeFactor)
-    } catch (error) {
-      throw normalizeError(error, 'LIST_FACTORS_FAILED')
-    }
-  }
-
-  async enrollTotp() {
-    try {
-      const data = unwrap(
-        await this.client.auth.mfa.enroll({ factorType: 'totp' }),
-        'ENROLL_TOTP_FAILED',
-      )
-      return {
-        factor: normalizeFactor(data),
-        totp: data?.totp
-          ? {
-              qrCode: data.totp.qr_code ?? null,
-              uri: data.totp.uri ?? null,
-              secret: data.totp.secret ?? null,
-            }
-          : null,
-      }
-    } catch (error) {
-      throw normalizeError(error, 'ENROLL_TOTP_FAILED')
-    }
-  }
-
-  async challengeTotp(factorId) {
-    try {
-      const data = unwrap(
-        await this.client.auth.mfa.challenge({ factorId }),
-        'CHALLENGE_TOTP_FAILED',
-      )
-      return { id: typeof data?.id === 'string' ? data.id : null }
-    } catch (error) {
-      throw normalizeError(error, 'CHALLENGE_TOTP_FAILED')
-    }
-  }
-
-  async verifyTotp(factorId, challengeId, code) {
-    try {
-      const data = unwrap(
-        await this.client.auth.mfa.verify({ factorId, challengeId, code }),
-        'VERIFY_TOTP_FAILED',
-      )
-      return { verified: Boolean(data) }
-    } catch (error) {
-      throw normalizeError(error, 'VERIFY_TOTP_FAILED')
-    }
-  }
-
-  async unenrollFactor(factorId) {
-    try {
-      unwrap(
-        await this.client.auth.mfa.unenroll({ factorId }),
-        'UNENROLL_FACTOR_FAILED',
-      )
-    } catch (error) {
-      throw normalizeError(error, 'UNENROLL_FACTOR_FAILED')
-    }
   }
 
   async requestPasswordReset(email) {

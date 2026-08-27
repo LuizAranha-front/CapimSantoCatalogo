@@ -20,7 +20,6 @@ export function createInitialAuthState({
 
   return deriveAuthSessionState({
     user: null,
-    assuranceLevel: null,
     adminAccessContext: null,
     isLoading: isConfigured,
     isReady: !isConfigured,
@@ -41,19 +40,11 @@ export function createInitialAuthState({
 export function deriveAuthSessionState(input) {
   const user = normalizePublicUser(input.user)
   const isAuthenticated = Boolean(user)
-  const assuranceLevel = input.assuranceLevel
-    ? {
-        currentLevel: input.assuranceLevel.currentLevel ?? null,
-        nextLevel: input.assuranceLevel.nextLevel ?? null,
-      }
-    : null
   const adminAccessContext = input.adminAccessContext
     ? {
         isAdmin: input.adminAccessContext.isAdmin === true,
         isActive: input.adminAccessContext.isActive === true,
         role: input.adminAccessContext.role ?? null,
-        currentAal: input.adminAccessContext.currentAal ?? null,
-        requiresMfa: input.adminAccessContext.requiresMfa === true,
       }
     : null
   const hasError = Boolean(input.error)
@@ -61,13 +52,6 @@ export function deriveAuthSessionState(input) {
   const isAdmin =
     !hasError && adminAccessContext?.isAdmin === true && hasValidAdminRole
   const isAdminActive = isAdmin && adminAccessContext.isActive === true
-  const aalSourcesAgree =
-    assuranceLevel !== null &&
-    adminAccessContext !== null &&
-    assuranceLevel.currentLevel === adminAccessContext.currentAal
-  const isAal2 = aalSourcesAgree && assuranceLevel.currentLevel === 'aal2'
-  const requiresMfa =
-    !hasError && adminAccessContext?.requiresMfa === true
   const canAccessAdminUi = Boolean(
     input.authAvailable &&
       input.isConfigured &&
@@ -81,7 +65,6 @@ export function deriveAuthSessionState(input) {
   return {
     user,
     isAuthenticated,
-    assuranceLevel,
     adminAccessContext,
     isLoading: Boolean(input.isLoading),
     isReady: Boolean(input.isReady),
@@ -93,8 +76,6 @@ export function deriveAuthSessionState(input) {
     mutationError: input.mutationError ?? null,
     isAdmin,
     isAdminActive,
-    isAal2,
-    requiresMfa,
     canAccessAdminUi,
   }
 }
@@ -102,7 +83,6 @@ export function deriveAuthSessionState(input) {
 export function createUnauthenticatedAuthState(overrides = {}) {
   return deriveAuthSessionState({
     user: null,
-    assuranceLevel: null,
     adminAccessContext: null,
     isLoading: false,
     isReady: true,

@@ -41,3 +41,33 @@ test('deep links MFA redirecionam sem montar páginas MFA', async () => {
     /path="\/admin\/mfa" element=\{<Navigate to="\/admin\/login" replace \/>\}/,
   )
 })
+
+test('provider, sessão e repository não expõem APIs de segundo fator', async () => {
+  const sources = await Promise.all([
+    readSource('../../src/context/AuthProvider.jsx'),
+    readSource('../../src/domain/authSessionState.js'),
+    readSource('../../src/services/authSessionController.js'),
+    readSource('../../src/repositories/authRepository.js'),
+    readSource('../../src/repositories/supabaseAuthRepository.js'),
+  ])
+  const runtime = sources.join('\n')
+
+  for (const symbol of [
+    'authMfaState',
+    'authMfaController',
+    'mfa',
+    'totp',
+    'assuranceLevel',
+    'isAal2',
+    'requiresMfa',
+    'currentAal',
+    'getAssuranceLevel',
+    'listFactors',
+    'enrollTotp',
+    'challengeTotp',
+    'verifyTotp',
+    'unenrollFactor',
+  ]) {
+    assert.doesNotMatch(runtime, new RegExp(`\\b${symbol}\\b`, 'i'))
+  }
+})
