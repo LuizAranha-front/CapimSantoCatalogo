@@ -42,7 +42,7 @@ try {
     $sql = @"
 begin;
 set local role authenticated;
-select set_config('request.jwt.claims','{"sub":"$adminId","role":"authenticated","aal":"aal2"}',true);
+select set_config('request.jwt.claims','{"sub":"$adminId","role":"authenticated","aal":"aal1"}',true);
 select api.admin_create_product('{"slug":"$slugPrefix$number","name":"Concurrent $number","categoryId":"$categoryId","isAvailable":true,"isFeatured":false,"saleType":"unit","priceCents":100,"properties":[]}'::jsonb);
 commit;
 "@

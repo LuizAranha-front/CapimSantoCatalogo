@@ -24,13 +24,13 @@ select throws_ok($$select api.admin_create_category('Non admin')$$, '42501', 'AC
 select throws_ok($$insert into private.categories(id,name,normalized_name,sort_order) values('y','Y','y',0)$$, '42501', null, 'authenticated cannot direct write');
 
 select set_config('request.jwt.claims','{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal1"}',true);
-select throws_ok($$select api.admin_create_category('AAL1')$$, '42501', 'AAL2_REQUIRED', 'admin AAL1 cannot write');
+select lives_ok($$select api.admin_create_category('AAL1')$$, 'admin ativo AAL1 pode escrever');
 select set_config('request.jwt.claims','{"sub":"10000000-0000-0000-0000-000000000002","role":"authenticated","aal":"aal2"}',true);
 select throws_ok($$select api.admin_create_category('Inactive')$$, '42501', 'ACTIVE_ADMIN_REQUIRED', 'inactive admin cannot write');
 
 select set_config('request.jwt.claims','{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal2"}',true);
 select lives_ok($$select api.admin_create_category('Óleos e Azeites')$$, 'V admin AAL2 creates category through RPC');
-select is((select count(*) from api.list_public_categories()), 1::bigint, 'public category projection works');
+select is((select count(*) from api.list_public_categories()), 2::bigint, 'public category projection works');
 
 select lives_ok($$select api.admin_create_product('{"slug":"produto-um","name":"Produto Um","categoryId":"oleos-e-azeites","isAvailable":true,"isFeatured":false,"saleType":"bulk","priceCents":100,"properties":["A","B"],"cautions":[],"ingredients":null}'::jsonb)$$, 'create Product succeeds');
 reset role;
