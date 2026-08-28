@@ -321,8 +321,7 @@ function ProductListPage() {
           <p className="admin-eyebrow">Administração local</p>
           <h1>Produtos</h1>
           <p className="admin-local-notice">
-            Ferramenta administrativa local para desenvolvimento e testes. Ainda
-            não possui autenticação.
+            Ferramenta administrativa para gerenciamento do catálogo.
           </p>
         </div>
 
