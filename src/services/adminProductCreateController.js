@@ -71,7 +71,11 @@ export function createAdminProductCreateController(options = {}) {
         return false
       }
       publish({ ...state, isSubmitting: false, confirmationPending: false })
-      navigate('/admin/products')
+      navigate('/admin/products', {
+        state: {
+          adminFlash: { type: 'success', message: 'Produto criado com sucesso.' },
+        },
+      })
       return true
     } catch (error) {
       submitLocked = false

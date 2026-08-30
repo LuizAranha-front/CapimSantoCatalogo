@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import AdminToast from '../../components/AdminToast'
 import { sortProductsByDisplayOrder } from '../../domain/productCatalog'
 import { useAdminCatalogList } from '../../hooks/useAdminCatalogList'
 import { formatCurrencyFromCents } from '../../utils/currency'
@@ -37,6 +38,14 @@ function getCategoryMutationErrorMessage(error) {
 }
 
 function ProductListPage() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [toast, setToast] = useState(() => location.state?.adminFlash ?? null)
+  const closeToast = useCallback(() => setToast(null), [])
+  useEffect(() => {
+    if (!location.state?.adminFlash) return
+    navigate(location.pathname, { replace: true, state: null })
+  }, [location.pathname, location.state, navigate])
   const {
     categories,
     productEntries,
@@ -92,6 +101,7 @@ function ProductListPage() {
 
   return (
     <main className="admin-products-page">
+      <AdminToast toast={toast} onClose={closeToast} />
       <header className="admin-products-header">
         <div>
           <p className="admin-eyebrow">Administração Cloud</p>

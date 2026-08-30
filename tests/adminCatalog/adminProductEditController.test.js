@@ -103,11 +103,14 @@ test('sucesso exige refresh antes da navegação', async () => {
     listCategories: async () => [category],
     listProducts: async () => { reads += 1; return [entry(reads === 1 ? 2 : 3)] },
     updateProduct: async () => entry(3),
-  }, (path) => navigations.push(path))
+  }, (...args) => navigations.push(args))
   await value.reload()
   assert.equal(await value.submit({ name: 'Novo' }), true)
   assert.equal(reads, 2)
-  assert.deepEqual(navigations, ['/admin/products'])
+  assert.deepEqual(navigations, [[
+    '/admin/products',
+    { state: { adminFlash: { type: 'success', message: 'Produto atualizado com sucesso.' } } },
+  ]])
 })
 
 test('stale não repete update e exige reload explícito', async () => {
@@ -148,4 +151,25 @@ test('página é Cloud e identidade, status e inventory são read-only', async (
   assert.match(source, /value=\{STATUS_LABELS\[product\.status\]\} readOnly/)
   assert.match(source, /value=\{inventoryLabel\} readOnly/)
   assert.match(source, /readOnly=\{product\.status !== 'draft'\}/)
+})
+
+test('no-op, saving, stale e action bar permanecem visíveis no contexto do formulário', async () => {
+  const [page, actionBar, toast, css] = await Promise.all([
+    readFile(new URL('../../src/pages/admin/CloudProductEditPage.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/components/AdminFormActionBar.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/components/AdminToast.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/App.css', import.meta.url), 'utf8'),
+  ])
+  assert.match(page, /Nenhuma alteração para salvar\./)
+  assert.match(page, /Salvando alterações\.\.\./)
+  assert.match(page, /Dados desatualizados; recarregue antes de salvar novamente\./)
+  assert.match(page, /Este produto foi alterado desde que você abriu a página\./)
+  assert.match(page, /estado remoto não foi revalidado/)
+  assert.match(page, /<AdminFormActionBar/)
+  assert.match(actionBar, /aria-live="polite"/)
+  assert.match(toast, /duration = 4000/)
+  assert.match(toast, /role: 'alert'/)
+  assert.match(toast, /aria-label="Fechar notificação"/)
+  assert.match(css, /\.admin-form-action-bar\s*\{[\s\S]*position: sticky;[\s\S]*bottom: 0;/)
+  assert.match(css, /\.admin-toast\s*\{[\s\S]*position: fixed;[\s\S]*top: 20px;[\s\S]*right: 20px;/)
 })

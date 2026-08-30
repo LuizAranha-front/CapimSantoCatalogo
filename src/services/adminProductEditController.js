@@ -70,7 +70,11 @@ export function createAdminProductEditController({ productId, loadRepository = l
         return false
       }
       publish({ ...state, isSubmitting: false, confirmationPending: false })
-      navigate('/admin/products')
+      navigate('/admin/products', {
+        state: {
+          adminFlash: { type: 'success', message: 'Produto atualizado com sucesso.' },
+        },
+      })
       return true
     } catch (error) {
       submitLocked = false

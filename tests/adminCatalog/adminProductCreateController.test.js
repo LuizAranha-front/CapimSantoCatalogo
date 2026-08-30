@@ -32,11 +32,14 @@ test('submit válido chama uma vez, confirma refresh e navega', async () => {
   const value = controller({
     listCategories: async () => [category], listProducts: async () => [entry],
     createProduct: async () => { creates += 1; return result },
-  }, (path) => navigations.push(path))
+  }, (...args) => navigations.push(args))
   await value.reload()
   assert.equal(await value.submit(input), true)
   assert.equal(creates, 1)
-  assert.deepEqual(navigations, ['/admin/products'])
+  assert.deepEqual(navigations, [[
+    '/admin/products',
+    { state: { adminFlash: { type: 'success', message: 'Produto criado com sucesso.' } } },
+  ]])
 })
 
 test('duplo submit é bloqueado', async () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAdminProductCreate } from '../../hooks/useAdminProductCreate'
 import {
@@ -8,6 +8,8 @@ import {
 import { createSlug } from '../../utils/createSlug'
 import { formatCurrencyInput } from '../../utils/formatCurrencyInput'
 import { parseCurrencyDigitsToCents } from '../../utils/parseCurrencyDigitsToCents'
+import AdminToast from '../../components/AdminToast'
+import AdminFormActionBar from '../../components/AdminFormActionBar'
 const initialForm = {
   name: '', slug: '', categoryId: '', saleType: 'bulk', priceCents: 0,
   isAvailable: true, isFeatured: false, sortOrder: '', imagePrimary: '',
@@ -22,6 +24,8 @@ function CloudProductCreatePage() {
   const [form, setForm] = useState(initialForm)
   const [errors, setErrors] = useState({})
   const [slugManual, setSlugManual] = useState(false)
+  const [toast, setToast] = useState(null)
+  const closeToast = useCallback(() => setToast(null), [])
   const update = (field, value) => {
     setForm((current) => ({ ...current, [field]: value }))
     setErrors((current) => ({ ...current, [field]: undefined, form: undefined }))
@@ -29,12 +33,20 @@ function CloudProductCreatePage() {
   const handleSubmit = async (event) => {
     event.preventDefault()
     const validation = validateAndMapAdminProductCreateInput(form, categories)
-    if (validation.input === null) { setErrors(validation.errors); return }
+    if (validation.input === null) {
+      setErrors(validation.errors)
+      setToast({ type: 'info', message: 'Revise os campos destacados.' })
+      return
+    }
     await submit(validation.input)
   }
+  useEffect(() => {
+    if (submitError) setToast({ type: 'error', message: 'Não foi possível criar o produto.' })
+  }, [submitError])
   if (isLoading) return <main className="admin-products-page"><section className="empty-state" role="status"><h1>Carregando criação de produto...</h1></section></main>
   if (loadError) return <main className="admin-products-page"><section className="empty-state" role="alert"><h1>Não foi possível carregar os dados Cloud.</h1><button className="admin-primary-button" onClick={reload}>Atualizar</button></section></main>
   return <main className="admin-products-page">
+    <AdminToast toast={toast} onClose={closeToast} />
     <header className="admin-form-header"><div><p className="admin-eyebrow">Administração Cloud</p><h1>Novo produto</h1><p className="admin-local-notice">O produto será criado como rascunho. O estoque iniciará como não controlado.</p></div></header>
     <form className="admin-product-form" onSubmit={handleSubmit} noValidate>
       {confirmationPending && <p className="admin-form-error" role="alert">O produto pode ter sido criado, mas a confirmação da listagem falhou. Volte para a lista e atualize antes de tentar novamente.</p>}
@@ -69,7 +81,10 @@ function CloudProductCreatePage() {
         {['imagePrimary','shortDescription','description','usageSuggestion','properties','cautions','ingredients','glutenStatement'].map((field)=><label className="admin-form-field admin-form-field-wide" key={field}><span>{field}</span><textarea value={form[field]} onChange={(e)=>update(field,e.target.value)} /></label>)}
       </div></fieldset>
       <p role="note">Estoque: não controlado. Configuração disponível em etapa posterior.</p>
-      <div className="admin-form-actions"><Link className="admin-secondary-button" to="/admin/products">Voltar</Link><button className="admin-primary-button" type="submit" disabled={isSubmitting || confirmationPending}>{isSubmitting ? 'Criando...' : 'Criar produto'}</button></div>
+      <AdminFormActionBar message={isSubmitting ? 'Criando produto...' : Object.keys(errors).some((field) => errors[field]) ? 'Revise os campos destacados.' : ''}>
+        <Link className="admin-secondary-button" to="/admin/products">Voltar</Link>
+        <button className="admin-primary-button" type="submit" disabled={isSubmitting || confirmationPending}>{isSubmitting ? 'Criando...' : 'Criar produto'}</button>
+      </AdminFormActionBar>
     </form>
   </main>
 }

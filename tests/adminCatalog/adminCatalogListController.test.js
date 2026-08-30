@@ -349,3 +349,14 @@ test('UI oferece create de categoria e link de edição, sem lifecycle', async (
     assert.doesNotMatch(source, new RegExp(action))
   }
 })
+
+test('ProductListPage consome flash transitório e limpa navigation state', async () => {
+  const source = await readFile(
+    new URL('../../src/pages/admin/ProductListPage.jsx', import.meta.url),
+    'utf8',
+  )
+  assert.match(source, /location\.state\?\.adminFlash/)
+  assert.match(source, /<AdminToast toast=\{toast\}/)
+  assert.match(source, /navigate\(location\.pathname, \{ replace: true, state: null \}\)/)
+  assert.doesNotMatch(source, /localStorage|sessionStorage/)
+})

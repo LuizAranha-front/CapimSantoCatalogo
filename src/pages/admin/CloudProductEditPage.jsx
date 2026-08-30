@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { buildAdminProductPatch, createAdminProductEditForm } from '../../domain/adminProductEditInput'
 import { useAdminProductEdit } from '../../hooks/useAdminProductEdit'
 import { formatCurrencyInput } from '../../utils/formatCurrencyInput'
 import { parseCurrencyDigitsToCents } from '../../utils/parseCurrencyDigitsToCents'
+import AdminToast from '../../components/AdminToast'
+import AdminFormActionBar from '../../components/AdminFormActionBar'
 
 const STATUS_LABELS = { draft: 'Rascunho', active: 'Ativo', inactive: 'Inativo', archived: 'Arquivado' }
 
@@ -15,6 +17,8 @@ function CloudProductEditPage() {
   const [initialForm, setInitialForm] = useState(null)
   const [loadedVersion, setLoadedVersion] = useState(null)
   const [errors, setErrors] = useState({})
+  const [toast, setToast] = useState(null)
+  const closeToast = useCallback(() => setToast(null), [])
   useEffect(() => {
     if (!state.entry || loadedVersion === state.entry.product.version) return
     const initial = createAdminProductEditForm(state.entry.product)
@@ -29,20 +33,39 @@ function CloudProductEditPage() {
   const handleSubmit = async (event) => {
     event.preventDefault()
     const result = buildAdminProductPatch(state.entry.product, initialForm, form, state.categories)
-    if (result.patch === null) { setErrors(result.errors); return }
+    if (result.patch === null) {
+      setErrors(result.errors)
+      setToast({ type: 'info', message: 'Revise os campos destacados.' })
+      return
+    }
+    if (Object.keys(result.patch).length === 0) {
+      await state.submit(result.patch)
+      setToast({ type: 'info', message: 'Nenhuma alteração para salvar.' })
+      return
+    }
     await state.submit(result.patch)
   }
+  useEffect(() => {
+    if (!state.submitError) return
+    setToast({
+      type: 'error',
+      message: state.stale
+        ? 'Dados desatualizados; recarregue antes de salvar novamente.'
+        : 'Não foi possível salvar as alterações.',
+    })
+  }, [state.stale, state.submitError])
   if (state.isLoading) return <main className="admin-products-page"><section className="empty-state" role="status"><h1>Carregando produto Cloud...</h1></section></main>
-  if (state.loadError) return <main className="admin-products-page"><section className="empty-state" role="alert"><h1>{state.loadError.code === 'PRODUCT_NOT_FOUND' ? 'Produto não encontrado.' : 'Não foi possível carregar o produto.'}</h1><button className="admin-primary-button" onClick={state.reload}>Recarregar dados</button></section></main>
+  if (state.loadError) return <main className="admin-products-page"><section className="empty-state" role="alert"><h1>{state.confirmationPending ? 'A alteração pode ter sido salva, mas o estado remoto não foi revalidado.' : state.loadError.code === 'PRODUCT_NOT_FOUND' ? 'Produto não encontrado.' : 'Não foi possível carregar o produto.'}</h1><p>{state.confirmationPending ? 'Volte para a lista e atualize os dados antes de tentar novamente.' : ''}</p><button className="admin-primary-button" onClick={state.reload}>Recarregar dados</button></section></main>
   if (!form) return null
   const { product, inventory } = state.entry
   const inventoryLabel = inventory.trackingMode === 'tracked' ? `${inventory.availableQuantity} ${inventory.stockUnit === 'gram' ? 'g' : 'un.'}` : 'Não controlado'
   return <main className="admin-products-page">
+    <AdminToast toast={toast} onClose={closeToast} />
     <header className="admin-form-header"><div><p className="admin-eyebrow">Administração Cloud</p><h1>Editar produto</h1><p className="admin-local-notice">Alterações são confirmadas pelo backend antes de voltar à lista.</p></div></header>
     <form className="admin-product-form" onSubmit={handleSubmit} noValidate>
       {state.noChanges && <p role="status">Não existem alterações para salvar.</p>}
       {state.confirmationPending && <p className="admin-form-error" role="alert">A alteração pode ter sido salva, mas a confirmação falhou. Revalide os dados antes de tentar novamente.</p>}
-      {state.stale && <p className="admin-form-error" role="alert">O produto mudou desde que foi aberto. Recarregue os dados; nenhuma nova tentativa foi feita.</p>}
+      {state.stale && <p className="admin-form-error" role="alert">Este produto foi alterado desde que você abriu a página. Recarregue os dados antes de tentar novamente.</p>}
       {state.submitError && !state.stale && <p className="admin-form-error" role="alert">Não foi possível salvar a alteração.</p>}
       {state.stale && <button className="admin-secondary-button" type="button" onClick={state.reload}>Recarregar dados</button>}
       <fieldset className="admin-form-section" disabled={state.isSubmitting || state.confirmationPending || state.stale}><legend>Identificação</legend><div className="admin-form-grid">
@@ -62,7 +85,10 @@ function CloudProductEditPage() {
       <fieldset className="admin-form-section" disabled={state.isSubmitting || state.confirmationPending || state.stale}><legend>Conteúdo</legend><div className="admin-form-grid">
         {['imagePrimary','shortDescription','description','usageSuggestion','properties','cautions','ingredients','glutenStatement'].map((field)=><label className="admin-form-field admin-form-field-wide" key={field}><span>{field}</span><textarea value={form[field]} onChange={(e)=>update(field,e.target.value)} /></label>)}
       </div></fieldset>
-      <div className="admin-form-actions"><Link className="admin-secondary-button" to="/admin/products">Cancelar</Link><button className="admin-primary-button" type="submit" disabled={state.isSubmitting || state.confirmationPending || state.stale}>{state.isSubmitting ? 'Salvando...' : 'Salvar alterações'}</button></div>
+      <AdminFormActionBar message={state.isSubmitting ? 'Salvando alterações...' : state.stale ? 'Dados desatualizados; recarregue antes de salvar novamente.' : Object.keys(errors).some((field) => errors[field]) ? 'Revise os campos destacados.' : ''}>
+        <Link className="admin-secondary-button" to="/admin/products">Cancelar</Link>
+        <button className="admin-primary-button" type="submit" disabled={state.isSubmitting || state.confirmationPending || state.stale}>{state.isSubmitting ? 'Salvando...' : 'Salvar alterações'}</button>
+      </AdminFormActionBar>
     </form>
   </main>
 }
