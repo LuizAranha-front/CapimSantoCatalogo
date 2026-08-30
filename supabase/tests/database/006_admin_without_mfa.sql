@@ -1,6 +1,6 @@
 begin;
 
-select plan(29);
+select plan(30);
 
 select has_function('private', 'require_active_admin', array[]::text[], 'helper de admin ativo existe');
 select ok(
@@ -16,6 +16,13 @@ select ok(
    join pg_namespace as namespace on namespace.oid = procedure.pronamespace
    where namespace.nspname = 'private' and procedure.proname = 'require_active_admin' and procedure.pronargs = 0),
   'helper de admin ativo fixa search_path vazio'
+);
+select volatility_is(
+  'private',
+  'require_active_admin',
+  array[]::text[],
+  'stable',
+  'helper de admin ativo e STABLE'
 );
 select ok(not has_function_privilege('public', 'private.require_active_admin()', 'execute'), 'public nao executa helper privado');
 select ok(not has_function_privilege('anon', 'private.require_active_admin()', 'execute'), 'anon nao executa helper privado');
