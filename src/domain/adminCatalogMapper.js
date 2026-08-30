@@ -213,6 +213,58 @@ export function mapCreatedAdminProduct(value) {
   }
 }
 
+export function mapUpdatedAdminProduct(value) {
+  const result = requireObject(value, 'result')
+  const rawProduct = requireObject(result.product, 'result.product')
+  const rawInventory = requireObject(result.inventory, 'result.inventory')
+  const saleType = rawProduct.saleType
+  if (!PRODUCT_STATUSES.has(rawProduct.status)) invalid('result.product.status')
+  if (!SALE_TYPES.has(saleType)) invalid('result.product.saleType')
+  if (typeof rawProduct.isAvailable !== 'boolean') invalid('result.product.isAvailable')
+  if (typeof rawProduct.isFeatured !== 'boolean') invalid('result.product.isFeatured')
+  if (rawProduct.sortOrder !== null) requireInteger(rawProduct.sortOrder, 'result.product.sortOrder', 0)
+  const product = {
+    id: requireId(rawProduct.id, 'result.product.id'),
+    sku: requireString(rawProduct.sku, 'result.product.sku'),
+    slug: requireString(rawProduct.slug, 'result.product.slug'),
+    name: requireString(rawProduct.name, 'result.product.name'),
+    categoryId: requireString(rawProduct.categoryId, 'result.product.categoryId'),
+    status: rawProduct.status,
+    isAvailable: rawProduct.isAvailable,
+    isFeatured: rawProduct.isFeatured,
+    saleType,
+    pricePolicy: mapPricePolicy(rawProduct.pricePolicy, saleType, 'result.product.pricePolicy'),
+    bulkConfig: null,
+    unitConfig: null,
+    imagePrimary: requireNullableString(rawProduct.imagePrimary, 'result.product.imagePrimary'),
+    shortDescription: requireNullableString(rawProduct.shortDescription, 'result.product.shortDescription'),
+    description: requireNullableString(rawProduct.description, 'result.product.description'),
+    usageSuggestion: requireNullableString(rawProduct.usageSuggestion, 'result.product.usageSuggestion'),
+    properties: requireStringArray(rawProduct.properties, 'result.product.properties'),
+    cautions: requireNullableStringArray(rawProduct.cautions, 'result.product.cautions'),
+    ingredients: requireNullableStringArray(rawProduct.ingredients, 'result.product.ingredients'),
+    glutenStatement: requireNullableString(rawProduct.glutenStatement, 'result.product.glutenStatement'),
+    sortOrder: rawProduct.sortOrder,
+    version: requireInteger(rawProduct.version, 'result.product.version', 1),
+  }
+  const productId = requireId(rawInventory.productId, 'result.inventory.productId')
+  if (productId !== product.id) invalid('result.inventory.productId')
+  if (!TRACKING_MODES.has(rawInventory.trackingMode)) invalid('result.inventory.trackingMode')
+  const inventory = {
+    productId,
+    trackingMode: rawInventory.trackingMode,
+    stockUnit: requireString(rawInventory.stockUnit, 'result.inventory.stockUnit'),
+    version: requireInteger(rawInventory.version, 'result.inventory.version', 1),
+  }
+  if (inventory.stockUnit !== (saleType === 'bulk' ? 'gram' : 'unit')) invalid('result.inventory.stockUnit')
+  if (inventory.trackingMode === 'tracked') {
+    inventory.availableQuantity = requireInteger(rawInventory.availableQuantity, 'result.inventory.availableQuantity', 0)
+  } else if (rawInventory.availableQuantity !== null) {
+    invalid('result.inventory.availableQuantity')
+  }
+  return { product, inventory }
+}
+
 export function mapAdminProducts(value) {
   if (!Array.isArray(value)) invalid('products')
   return value.map((entry, index) => {

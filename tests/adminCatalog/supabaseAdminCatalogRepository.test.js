@@ -105,16 +105,17 @@ test('resposta malformada é normalizada e não vira []', async () => {
   )
 })
 
-test('contrato expõe reads e somente creates autorizados', () => {
+test('contrato expõe reads, creates e update de produto autorizado', () => {
   assert.deepEqual(
     ADMIN_CATALOG_REPOSITORY_METHODS,
-    ['listCategories', 'listProducts', 'createCategory', 'createProduct'],
+    ['listCategories', 'listProducts', 'createCategory', 'createProduct', 'updateProduct'],
   )
   const { client } = createClient({})
   const repository = new SupabaseAdminCatalogRepository(client)
   assert.equal(typeof repository.createCategory, 'function')
   assert.equal(typeof repository.createProduct, 'function')
-  for (const method of ['updateCategory', 'deleteCategory', 'updateProduct', 'deleteProduct']) {
+  assert.equal(typeof repository.updateProduct, 'function')
+  for (const method of ['updateCategory', 'deleteCategory', 'deleteProduct']) {
     assert.equal(typeof repository[method], 'undefined')
   }
 })
@@ -222,6 +223,103 @@ function createdProductResponse(overrides = {}) {
     },
   }
 }
+
+function updatedProductResponse(overrides = {}) {
+  return {
+    product: {
+      id: 1, sku: 'CS-00001', slug: 'hibisco', name: 'Hibisco',
+      categoryId: 'chas-e-ervas', status: 'draft', isAvailable: true,
+      isFeatured: false, saleType: 'bulk',
+      pricePolicy: { mode: 'per_kg', priceCents: 14000, currency: 'BRL' },
+      imagePrimary: null, shortDescription: null, description: null,
+      usageSuggestion: null, properties: [], cautions: null,
+      ingredients: null, glutenStatement: null, sortOrder: 10, version: 2,
+      ...overrides.product,
+    },
+    inventory: {
+      productId: 1, trackingMode: 'untracked', availableQuantity: null,
+      stockUnit: 'gram', version: 1, ...overrides.inventory,
+    },
+  }
+}
+
+test('updateProduct chama RPC com nomes exatos, versão preservada e patch mínimo', async () => {
+  const { client, calls } = createClient({
+    admin_update_product: { data: updatedProductResponse(), error: null },
+  })
+  const result = await new SupabaseAdminCatalogRepository(client)
+    .updateProduct(1, 1, { shortDescription: 'Nova descrição' })
+  assert.deepEqual(calls, [
+    ['schema', 'api'],
+    ['rpc', 'admin_update_product', {
+      product_id: 1, expected_version: 1,
+      patch: { shortDescription: 'Nova descrição' },
+    }],
+  ])
+  assert.equal(result.product.version, 2)
+  assert.equal(result.inventory.version, 1)
+})
+
+test('updateProduct rejeita patch vazio e campos proibidos antes do RPC', async () => {
+  const { client, calls } = createClient({})
+  const repository = new SupabaseAdminCatalogRepository(client)
+  await assert.rejects(repository.updateProduct(1, 1, {}), (error) => error.code === 'EMPTY_PATCH')
+  for (const field of ['id', 'sku', 'status', 'version', 'inventory', 'currency', 'priceMode']) {
+    await assert.rejects(repository.updateProduct(1, 1, { [field]: 1 }), (error) => error.code === 'INVALID_PRODUCT_INPUT')
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('updateProduct normaliza stale, slug imutável, conflitos e constraints', async () => {
+  const cases = [
+    ['40001', 'STALE_PRODUCT_VERSION', 'STALE_PRODUCT_VERSION'],
+    ['22023', 'SLUG_IMMUTABLE_AFTER_DRAFT', 'SLUG_IMMUTABLE_AFTER_DRAFT'],
+    ['22023', 'EMPTY_PATCH', 'EMPTY_PATCH'],
+    ['22023', 'INVALID_FIELD_TYPE', 'INVALID_PRODUCT_INPUT'],
+    ['22023', 'INVALID_SALE_TYPE', 'INVALID_SALE_TYPE'],
+    ['22023', 'ONLY_BRL_SUPPORTED', 'ONLY_BRL_SUPPORTED'],
+    ['23503', 'foreign key', 'CATEGORY_NOT_FOUND'],
+    ['23505', 'unique', 'PRODUCT_ALREADY_EXISTS'],
+    ['23514', 'constraint', 'INVALID_PRODUCT_DATA'],
+  ]
+  for (const [code, message, expected] of cases) {
+    const { client } = createClient({ admin_update_product: { data: null, error: { code, message } } })
+    await assert.rejects(
+      new SupabaseAdminCatalogRepository(client).updateProduct(1, 2, { name: 'Hibisco' }),
+      (error) => error.code === expected,
+    )
+  }
+})
+
+test('updateProduct rejeita resposta malformada', async () => {
+  const { client } = createClient({
+    admin_update_product: { data: updatedProductResponse({ product: { version: 0 } }), error: null },
+  })
+  await assert.rejects(
+    new SupabaseAdminCatalogRepository(client).updateProduct(1, 1, { sortOrder: 10 }),
+    (error) => error.code === 'MALFORMED_RESPONSE',
+  )
+})
+
+test('updateProduct preserva fail-closed para acesso, transporte e erro backend', async () => {
+  for (const [response, expected] of [
+    [{ data: null, error: { code: 'P0001', message: 'ACTIVE_ADMIN_REQUIRED' } }, 'ACTIVE_ADMIN_REQUIRED'],
+    [{ data: null, error: { code: 'XX000', message: 'internal secret' } }, 'ADMIN_CATALOG_BACKEND_ERROR'],
+  ]) {
+    const { client } = createClient({ admin_update_product: response })
+    await assert.rejects(
+      new SupabaseAdminCatalogRepository(client).updateProduct(1, 2, { name: 'Hibisco' }),
+      (error) => error.code === expected && !JSON.stringify(error).includes('secret'),
+    )
+  }
+  const repository = new SupabaseAdminCatalogRepository({
+    schema() { return { rpc: async () => { throw new TypeError('network secret') } } },
+  })
+  await assert.rejects(
+    repository.updateProduct(1, 2, { name: 'Hibisco' }),
+    (error) => error.code === 'ADMIN_CATALOG_TRANSPORT_ERROR' && !JSON.stringify(error).includes('secret'),
+  )
+})
 
 test('createProduct envia somente payload allowlisted e normaliza draft/untracked', async () => {
   const { client, calls } = createClient({

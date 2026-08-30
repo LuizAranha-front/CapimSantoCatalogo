@@ -306,7 +306,7 @@ test('ProductListPage não usa providers, seeds ou operações locais', async ()
     'useCatalog', 'useInventory', 'CatalogProvider', 'InventoryProvider',
     'localStorage', 'administrativeBackup', 'createBackupData', 'downloadJson',
     'publishProduct', 'deactivateProduct', 'reactivateProduct', 'archiveProduct',
-    'restoreDefaultCatalog', 'restoreDefaultInventory', 'Editar',
+    'restoreDefaultCatalog', 'restoreDefaultInventory',
     'Exportar backup', 'Importar backup', 'Restaurar catálogo padrão',
   ]) {
     assert.doesNotMatch(source, new RegExp(forbidden))
@@ -315,7 +315,7 @@ test('ProductListPage não usa providers, seeds ou operações locais', async ()
   assert.match(source, /Produtos cadastrados: <strong>\{products\.length\}<\/strong>/)
 })
 
-test('rota new usa criação Cloud, edit redireciona e listagem não escreve produto', async () => {
+test('rotas new e edit usam páginas Cloud e listagem não escreve produto', async () => {
   const [app, controller, hook] = await Promise.all([
     readFile(new URL('../../src/App.jsx', import.meta.url), 'utf8'),
     readFile(new URL('../../src/services/adminCatalogListController.js', import.meta.url), 'utf8'),
@@ -323,7 +323,7 @@ test('rota new usa criação Cloud, edit redireciona e listagem não escreve pro
   ])
   assert.doesNotMatch(app, /import ProductFormPage/)
   assert.match(app, /path="\/admin\/products\/new" element=\{<CloudProductCreatePage \/>\}/)
-  assert.match(app, /path="\/admin\/products\/:id" element=\{<Navigate to="\/admin\/products" replace \/>\}/)
+  assert.match(app, /path="\/admin\/products\/:id" element=\{<CloudProductEditPage \/>\}/)
   const newLayer = `${controller}\n${hook}`
   for (const rpc of [
     'admin_create_category', 'admin_create_product', 'admin_update_product',
@@ -333,7 +333,7 @@ test('rota new usa criação Cloud, edit redireciona e listagem não escreve pro
   }
 })
 
-test('UI oferece somente create de categoria e nenhuma mutação de produto/categoria', async () => {
+test('UI oferece create de categoria e link de edição, sem lifecycle', async () => {
   const source = await readFile(
     new URL('../../src/pages/admin/ProductListPage.jsx', import.meta.url),
     'utf8',
@@ -341,8 +341,9 @@ test('UI oferece somente create de categoria e nenhuma mutação de produto/cate
   assert.match(source, /Nova categoria/)
   assert.match(source, /Criar categoria/)
   assert.match(source, /Categorias cadastradas: \{categories\.length\}/)
+  assert.match(source, />Editar<\/Link>/)
   for (const action of [
-    'Editar categoria', 'Excluir categoria', 'Editar produto',
+    'Editar categoria', 'Excluir categoria',
     'Publicar', 'Inativar', 'Reativar', 'Arquivar',
   ]) {
     assert.doesNotMatch(source, new RegExp(action))

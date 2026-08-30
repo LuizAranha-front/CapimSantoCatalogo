@@ -4,9 +4,16 @@ import {
   mapAdminProducts,
   mapCreatedAdminCategory,
   mapCreatedAdminProduct,
+  mapUpdatedAdminProduct,
 } from '../domain/adminCatalogMapper.js'
 
 const POSTGRES_INTEGER_MAX = 2147483647
+const UPDATE_FIELDS = new Set([
+  'slug', 'name', 'categoryId', 'isAvailable', 'isFeatured', 'saleType',
+  'priceCents', 'imagePrimary', 'shortDescription', 'description',
+  'usageSuggestion', 'properties', 'cautions', 'ingredients',
+  'glutenStatement', 'sortOrder',
+])
 
 function createProductPayload(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -36,6 +43,24 @@ function createProductPayload(input) {
   }
   if (input.sortOrder !== undefined) payload.sortOrder = input.sortOrder
   return payload
+}
+
+function createProductPatch(changes) {
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) {
+    throw new AdminCatalogRepositoryError('INVALID_PRODUCT_INPUT', 'Revise os dados do produto.')
+  }
+  const entries = Object.entries(changes)
+  if (entries.length === 0) {
+    throw new AdminCatalogRepositoryError('EMPTY_PATCH', 'Nenhuma alteração foi informada.')
+  }
+  if (entries.some(([field]) => !UPDATE_FIELDS.has(field))) {
+    throw new AdminCatalogRepositoryError('INVALID_PRODUCT_INPUT', 'Revise os dados do produto.')
+  }
+  if ('priceCents' in changes && (!Number.isSafeInteger(changes.priceCents) ||
+      changes.priceCents < 0 || changes.priceCents > POSTGRES_INTEGER_MAX)) {
+    throw new AdminCatalogRepositoryError('INVALID_PRICE_CENTS', 'Informe um preço válido.')
+  }
+  return Object.fromEntries(entries)
 }
 
 export class AdminCatalogRepositoryError extends Error {
@@ -114,8 +139,11 @@ function normalizeError(error, operation) {
     INVALID_FIELD_TYPE: 'INVALID_PRODUCT_INPUT',
     INVALID_SALE_TYPE: 'INVALID_SALE_TYPE',
     ONLY_BRL_SUPPORTED: 'ONLY_BRL_SUPPORTED',
+    EMPTY_PATCH: 'EMPTY_PATCH',
+    STALE_PRODUCT_VERSION: 'STALE_PRODUCT_VERSION',
+    SLUG_IMMUTABLE_AFTER_DRAFT: 'SLUG_IMMUTABLE_AFTER_DRAFT',
   }
-  if (backendCode === '22023' && productErrorCodes[error?.message]) {
+  if ((backendCode === '22023' || backendCode === '40001') && productErrorCodes[error?.message]) {
     return new AdminCatalogRepositoryError(
       productErrorCodes[error.message],
       'Revise os dados informados para o produto.',
@@ -183,6 +211,25 @@ export class SupabaseAdminCatalogRepository {
       const result = await this.client.schema('api').rpc('admin_create_product', { payload })
       if (result?.error) throw result.error
       return mapCreatedAdminProduct(result?.data)
+    } catch (error) {
+      throw normalizeError(error, 'product')
+    }
+  }
+
+  async updateProduct(productId, expectedVersion, changes) {
+    try {
+      if ((!Number.isSafeInteger(productId) && typeof productId !== 'string') ||
+          !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+        throw new AdminCatalogRepositoryError('INVALID_PRODUCT_INPUT', 'Revise os dados do produto.')
+      }
+      const patch = createProductPatch(changes)
+      const result = await this.client.schema('api').rpc('admin_update_product', {
+        product_id: productId,
+        expected_version: expectedVersion,
+        patch,
+      })
+      if (result?.error) throw result.error
+      return mapUpdatedAdminProduct(result?.data)
     } catch (error) {
       throw normalizeError(error, 'product')
     }

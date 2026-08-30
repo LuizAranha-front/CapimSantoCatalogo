@@ -4,6 +4,7 @@
  * @property {() => Promise<Array<{product: object, inventory: object}>>} listProducts
  * @property {(name: string) => Promise<{id: string, name: string, sortOrder: number, version: number}>} createCategory
  * @property {(productInput: object) => Promise<{product: object, inventory: object}>} createProduct
+ * @property {(productId: number|string, expectedVersion: number, changes: object) => Promise<{product: object, inventory: object}>} updateProduct
  */
 
 export const ADMIN_CATALOG_REPOSITORY_METHODS = Object.freeze([
@@ -11,4 +12,5 @@ export const ADMIN_CATALOG_REPOSITORY_METHODS = Object.freeze([
   'listProducts',
   'createCategory',
   'createProduct',
+  'updateProduct',
 ])

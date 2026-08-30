@@ -196,7 +196,7 @@ function ProductListPage() {
                   <th scope="col">Venda</th><th scope="col">Preço</th>
                   <th scope="col">Estoque</th><th scope="col">Status</th>
                   <th scope="col">Disponível</th><th scope="col">Destaque</th>
-                  <th scope="col">Ordem</th>
+                  <th scope="col">Ordem</th><th scope="col">Ações</th>
                 </tr>
               </thead>
               <tbody>
@@ -223,6 +223,7 @@ function ProductListPage() {
                       <td>{product.isAvailable ? 'Disponível' : 'Indisponível'}</td>
                       <td>{product.isFeatured ? 'Sim' : 'Não'}</td>
                       <td>{product.sortOrder ?? '—'}</td>
+                      <td><Link to={`/admin/products/${product.id}`}>Editar</Link></td>
                     </tr>
                   )
                 })}
