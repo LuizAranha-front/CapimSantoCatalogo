@@ -3,7 +3,6 @@ import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import './App.css'
 import ProductDetail from './pages/ProductDetail'
 import CartPage from './pages/CartPage'
-import ProductFormPage from './pages/admin/ProductFormPage'
 import ProductListPage from './pages/admin/ProductListPage'
 import AdminLoginPage from './pages/admin/AdminLoginPage'
 import AdminUnauthorizedPage from './pages/admin/AdminUnauthorizedPage'
@@ -323,8 +322,8 @@ function App() {
             <Route path="/carrinho" element={<CartPage />} />
             <Route element={<AdminRouteGuard />}>
               <Route path="/admin/products" element={<ProductListPage />} />
-              <Route path="/admin/products/new" element={<ProductFormPage />} />
-              <Route path="/admin/products/:id" element={<ProductFormPage />} />
+              <Route path="/admin/products/new" element={<Navigate to="/admin/products" replace />} />
+              <Route path="/admin/products/:id" element={<Navigate to="/admin/products" replace />} />
             </Route>
             <Route path="/admin/login" element={<AdminLoginPage />} />
             <Route path="/admin/mfa/setup" element={<Navigate to="/admin/login" replace />} />
