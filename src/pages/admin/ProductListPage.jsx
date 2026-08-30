@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Link } from 'react-router-dom'
 import { sortProductsByDisplayOrder } from '../../domain/productCatalog'
 import { useAdminCatalogList } from '../../hooks/useAdminCatalogList'
 import { formatCurrencyFromCents } from '../../utils/currency'
@@ -110,6 +111,7 @@ function ProductListPage() {
           <button className="admin-primary-button" type="button" onClick={openCategoryForm}>
             Nova categoria
           </button>
+          <Link className="admin-primary-button" to="/admin/products/new">Novo produto</Link>
         </div>
       </header>
 

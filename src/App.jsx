@@ -4,6 +4,7 @@ import './App.css'
 import ProductDetail from './pages/ProductDetail'
 import CartPage from './pages/CartPage'
 import ProductListPage from './pages/admin/ProductListPage'
+import CloudProductCreatePage from './pages/admin/CloudProductCreatePage'
 import AdminLoginPage from './pages/admin/AdminLoginPage'
 import AdminUnauthorizedPage from './pages/admin/AdminUnauthorizedPage'
 import { useCatalog } from './context/CatalogContext'
@@ -322,7 +323,7 @@ function App() {
             <Route path="/carrinho" element={<CartPage />} />
             <Route element={<AdminRouteGuard />}>
               <Route path="/admin/products" element={<ProductListPage />} />
-              <Route path="/admin/products/new" element={<Navigate to="/admin/products" replace />} />
+              <Route path="/admin/products/new" element={<CloudProductCreatePage />} />
               <Route path="/admin/products/:id" element={<Navigate to="/admin/products" replace />} />
             </Route>
             <Route path="/admin/login" element={<AdminLoginPage />} />

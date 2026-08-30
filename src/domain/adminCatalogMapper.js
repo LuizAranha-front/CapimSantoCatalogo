@@ -180,6 +180,39 @@ export function mapCreatedAdminCategory(value) {
   }
 }
 
+export function mapCreatedAdminProduct(value) {
+  const result = requireObject(value, 'result')
+  const product = requireObject(result.product, 'result.product')
+  const inventory = requireObject(result.inventory, 'result.inventory')
+  const id = requireId(product.id, 'result.product.id')
+  if (product.status !== 'draft') invalid('result.product.status')
+  if (!SALE_TYPES.has(product.saleType)) invalid('result.product.saleType')
+  if (inventory.productId !== id) invalid('result.inventory.productId')
+  if (inventory.trackingMode !== 'untracked') invalid('result.inventory.trackingMode')
+  if (inventory.availableQuantity !== null) invalid('result.inventory.availableQuantity')
+
+  return {
+    product: {
+      id,
+      sku: requireString(product.sku, 'result.product.sku'),
+      status: 'draft',
+      saleType: product.saleType,
+      pricePolicy: mapPricePolicy(
+        product.pricePolicy,
+        product.saleType,
+        'result.product.pricePolicy',
+      ),
+      version: requireInteger(product.version, 'result.product.version', 1),
+    },
+    inventory: {
+      productId: id,
+      trackingMode: 'untracked',
+      stockUnit: product.saleType === 'bulk' ? 'gram' : 'unit',
+      version: requireInteger(inventory.version, 'result.inventory.version', 1),
+    },
+  }
+}
+
 export function mapAdminProducts(value) {
   if (!Array.isArray(value)) invalid('products')
   return value.map((entry, index) => {

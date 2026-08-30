@@ -3,7 +3,40 @@ import {
   mapAdminCategories,
   mapAdminProducts,
   mapCreatedAdminCategory,
+  mapCreatedAdminProduct,
 } from '../domain/adminCatalogMapper.js'
+
+const POSTGRES_INTEGER_MAX = 2147483647
+
+function createProductPayload(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new AdminCatalogRepositoryError('INVALID_PRODUCT_INPUT', 'Revise os dados do produto.')
+  }
+  if (!Number.isSafeInteger(input.pricePolicy?.priceCents) ||
+      input.pricePolicy.priceCents < 0 ||
+      input.pricePolicy.priceCents > POSTGRES_INTEGER_MAX) {
+    throw new AdminCatalogRepositoryError('INVALID_PRICE_CENTS', 'Informe um preço válido.')
+  }
+  const payload = {
+    slug: input.slug,
+    name: input.name,
+    categoryId: input.categoryId,
+    isAvailable: input.isAvailable,
+    isFeatured: input.isFeatured,
+    saleType: input.saleType,
+    priceCents: input.pricePolicy.priceCents,
+    imagePrimary: input.imagePrimary,
+    shortDescription: input.shortDescription,
+    description: input.description,
+    usageSuggestion: input.usageSuggestion,
+    properties: input.properties,
+    cautions: input.cautions,
+    ingredients: input.ingredients,
+    glutenStatement: input.glutenStatement,
+  }
+  if (input.sortOrder !== undefined) payload.sortOrder = input.sortOrder
+  return payload
+}
 
 export class AdminCatalogRepositoryError extends Error {
   constructor(code, message, technical = {}) {
@@ -14,7 +47,7 @@ export class AdminCatalogRepositoryError extends Error {
   }
 }
 
-function normalizeError(error) {
+function normalizeError(error, operation) {
   if (error instanceof AdminCatalogRepositoryError) return error
 
   if (error instanceof AdminCatalogMappingError) {
@@ -66,10 +99,34 @@ function normalizeError(error) {
 
   if (backendCode === '23505') {
     return new AdminCatalogRepositoryError(
-      'CATEGORY_ALREADY_EXISTS',
-      'Já existe uma categoria com esse nome.',
+      operation === 'product' ? 'PRODUCT_ALREADY_EXISTS' : 'CATEGORY_ALREADY_EXISTS',
+      operation === 'product'
+        ? 'Já existe um produto com esse slug ou identificador.'
+        : 'Já existe uma categoria com esse nome.',
       { code: backendCode, status },
     )
+  }
+
+  const productErrorCodes = {
+    PAYLOAD_MUST_BE_OBJECT: 'INVALID_PRODUCT_INPUT',
+    UNKNOWN_FIELDS: 'INVALID_PRODUCT_INPUT',
+    MISSING_REQUIRED_FIELDS: 'INVALID_PRODUCT_INPUT',
+    INVALID_FIELD_TYPE: 'INVALID_PRODUCT_INPUT',
+    INVALID_SALE_TYPE: 'INVALID_SALE_TYPE',
+    ONLY_BRL_SUPPORTED: 'ONLY_BRL_SUPPORTED',
+  }
+  if (backendCode === '22023' && productErrorCodes[error?.message]) {
+    return new AdminCatalogRepositoryError(
+      productErrorCodes[error.message],
+      'Revise os dados informados para o produto.',
+      { code: backendCode, status },
+    )
+  }
+  if (backendCode === '23503') {
+    return new AdminCatalogRepositoryError('CATEGORY_NOT_FOUND', 'Selecione uma categoria válida.', { code: backendCode, status })
+  }
+  if (backendCode === '23514') {
+    return new AdminCatalogRepositoryError('INVALID_PRODUCT_DATA', 'Revise os dados informados para o produto.', { code: backendCode, status })
   }
 
   return new AdminCatalogRepositoryError(
@@ -117,6 +174,17 @@ export class SupabaseAdminCatalogRepository {
       return mapCreatedAdminCategory(result?.data)
     } catch (error) {
       throw normalizeError(error)
+    }
+  }
+
+  async createProduct(productInput) {
+    try {
+      const payload = createProductPayload(productInput)
+      const result = await this.client.schema('api').rpc('admin_create_product', { payload })
+      if (result?.error) throw result.error
+      return mapCreatedAdminProduct(result?.data)
+    } catch (error) {
+      throw normalizeError(error, 'product')
     }
   }
 }

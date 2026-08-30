@@ -306,7 +306,7 @@ test('ProductListPage não usa providers, seeds ou operações locais', async ()
     'useCatalog', 'useInventory', 'CatalogProvider', 'InventoryProvider',
     'localStorage', 'administrativeBackup', 'createBackupData', 'downloadJson',
     'publishProduct', 'deactivateProduct', 'reactivateProduct', 'archiveProduct',
-    'restoreDefaultCatalog', 'restoreDefaultInventory', 'Novo produto', 'Editar',
+    'restoreDefaultCatalog', 'restoreDefaultInventory', 'Editar',
     'Exportar backup', 'Importar backup', 'Restaurar catálogo padrão',
   ]) {
     assert.doesNotMatch(source, new RegExp(forbidden))
@@ -315,14 +315,14 @@ test('ProductListPage não usa providers, seeds ou operações locais', async ()
   assert.match(source, /Produtos cadastrados: <strong>\{products\.length\}<\/strong>/)
 })
 
-test('rotas new/edit redirecionam e camada nova não chama RPCs de escrita', async () => {
+test('rota new usa criação Cloud, edit redireciona e listagem não escreve produto', async () => {
   const [app, controller, hook] = await Promise.all([
     readFile(new URL('../../src/App.jsx', import.meta.url), 'utf8'),
     readFile(new URL('../../src/services/adminCatalogListController.js', import.meta.url), 'utf8'),
     readFile(new URL('../../src/hooks/useAdminCatalogList.js', import.meta.url), 'utf8'),
   ])
   assert.doesNotMatch(app, /import ProductFormPage/)
-  assert.match(app, /path="\/admin\/products\/new" element=\{<Navigate to="\/admin\/products" replace \/>\}/)
+  assert.match(app, /path="\/admin\/products\/new" element=\{<CloudProductCreatePage \/>\}/)
   assert.match(app, /path="\/admin\/products\/:id" element=\{<Navigate to="\/admin\/products" replace \/>\}/)
   const newLayer = `${controller}\n${hook}`
   for (const rpc of [
@@ -342,7 +342,7 @@ test('UI oferece somente create de categoria e nenhuma mutação de produto/cate
   assert.match(source, /Criar categoria/)
   assert.match(source, /Categorias cadastradas: \{categories\.length\}/)
   for (const action of [
-    'Editar categoria', 'Excluir categoria', 'Novo produto', 'Editar produto',
+    'Editar categoria', 'Excluir categoria', 'Editar produto',
     'Publicar', 'Inativar', 'Reativar', 'Arquivar',
   ]) {
     assert.doesNotMatch(source, new RegExp(action))

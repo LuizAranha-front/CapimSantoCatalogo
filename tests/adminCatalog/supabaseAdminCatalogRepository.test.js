@@ -105,15 +105,16 @@ test('resposta malformada é normalizada e não vira []', async () => {
   )
 })
 
-test('contrato expõe os dois reads e somente createCategory como write', () => {
+test('contrato expõe reads e somente creates autorizados', () => {
   assert.deepEqual(
     ADMIN_CATALOG_REPOSITORY_METHODS,
-    ['listCategories', 'listProducts', 'createCategory'],
+    ['listCategories', 'listProducts', 'createCategory', 'createProduct'],
   )
   const { client } = createClient({})
   const repository = new SupabaseAdminCatalogRepository(client)
   assert.equal(typeof repository.createCategory, 'function')
-  for (const method of ['updateCategory', 'deleteCategory', 'createProduct', 'updateProduct', 'deleteProduct']) {
+  assert.equal(typeof repository.createProduct, 'function')
+  for (const method of ['updateCategory', 'deleteCategory', 'updateProduct', 'deleteProduct']) {
     assert.equal(typeof repository[method], 'undefined')
   }
 })
@@ -191,6 +192,106 @@ test('repository administrativo não acessa private ou localStorage', async () =
     'utf8',
   ))
   assert.doesNotMatch(source, /private\.|localStorage/)
+})
+
+function productInput(priceCents = 12345) {
+  return {
+    name: 'Hibisco', slug: 'hibisco', categoryId: 'chas-e-ervas',
+    saleType: 'bulk', pricePolicy: { priceCents },
+    isAvailable: true, isFeatured: false, sortOrder: 10,
+    imagePrimary: null, shortDescription: null, description: null,
+    usageSuggestion: null, properties: [], cautions: null,
+    ingredients: null, glutenStatement: null,
+    id: 999, sku: 'LOCAL', status: 'active', inventory: {},
+    bulkConfig: {}, unitConfig: {}, version: 9,
+  }
+}
+
+function createdProductResponse(overrides = {}) {
+  return {
+    product: {
+      id: 1, sku: 'CS-00001', status: 'draft', saleType: 'bulk',
+      pricePolicy: { mode: 'per_kg', priceCents: 12345, currency: 'BRL' },
+      version: 1,
+      ...overrides.product,
+    },
+    inventory: {
+      productId: 1, trackingMode: 'untracked', availableQuantity: null,
+      version: 1,
+      ...overrides.inventory,
+    },
+  }
+}
+
+test('createProduct envia somente payload allowlisted e normaliza draft/untracked', async () => {
+  const { client, calls } = createClient({
+    admin_create_product: { data: createdProductResponse(), error: null },
+  })
+  const result = await new SupabaseAdminCatalogRepository(client).createProduct(productInput())
+  assert.equal(calls[1][1], 'admin_create_product')
+  const payload = calls[1][2].payload
+  assert.deepEqual(Object.keys(payload).sort(), [
+    'categoryId', 'cautions', 'description', 'glutenStatement', 'imagePrimary',
+    'ingredients', 'isAvailable', 'isFeatured', 'name', 'priceCents',
+    'properties', 'saleType', 'shortDescription', 'slug', 'sortOrder',
+    'usageSuggestion',
+  ].sort())
+  for (const forbidden of ['id', 'sku', 'status', 'inventory', 'priceMode', 'bulkConfig', 'unitConfig', 'version']) {
+    assert.equal(Object.hasOwn(payload, forbidden), false)
+  }
+  assert.equal(payload.priceCents, 12345)
+  assert.deepEqual(result, {
+    product: {
+      id: 1, sku: 'CS-00001', status: 'draft', saleType: 'bulk',
+      pricePolicy: { mode: 'per_kg', priceCents: 12345, currency: 'BRL' }, version: 1,
+    },
+    inventory: {
+      productId: 1, trackingMode: 'untracked', stockUnit: 'gram', version: 1,
+    },
+  })
+})
+
+test('createProduct bloqueia cents fora de integer antes do RPC', async () => {
+  const { client, calls } = createClient({})
+  const repository = new SupabaseAdminCatalogRepository(client)
+  for (const value of [1.5, -1, 2147483648]) {
+    await assert.rejects(repository.createProduct(productInput(value)), (error) => error.code === 'INVALID_PRICE_CENTS')
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('createProduct rejeita resposta inconsistente', async () => {
+  for (const data of [
+    createdProductResponse({ product: { status: 'active' } }),
+    createdProductResponse({ inventory: { productId: 2 } }),
+    createdProductResponse({ inventory: { trackingMode: 'tracked', availableQuantity: 0 } }),
+  ]) {
+    const { client } = createClient({ admin_create_product: { data, error: null } })
+    await assert.rejects(
+      new SupabaseAdminCatalogRepository(client).createProduct(productInput()),
+      (error) => error.code === 'MALFORMED_RESPONSE',
+    )
+  }
+})
+
+test('createProduct normaliza erros backend relevantes', async () => {
+  const cases = [
+    ['22023', 'MISSING_REQUIRED_FIELDS', 'INVALID_PRODUCT_INPUT'],
+    ['22023', 'INVALID_FIELD_TYPE', 'INVALID_PRODUCT_INPUT'],
+    ['22023', 'INVALID_SALE_TYPE', 'INVALID_SALE_TYPE'],
+    ['22023', 'ONLY_BRL_SUPPORTED', 'ONLY_BRL_SUPPORTED'],
+    ['23503', 'foreign key', 'CATEGORY_NOT_FOUND'],
+    ['23505', 'unique', 'PRODUCT_ALREADY_EXISTS'],
+    ['23514', 'check', 'INVALID_PRODUCT_DATA'],
+    ['42501', 'ACTIVE_ADMIN_REQUIRED', 'ACTIVE_ADMIN_REQUIRED'],
+  ]
+  for (const [code, message, expected] of cases) {
+    const { client } = createClient({ admin_create_product: { data: null, error: { code, message } } })
+    await assert.rejects(
+      new SupabaseAdminCatalogRepository(client).createProduct(productInput()),
+      (error) => error.code === expected,
+    )
+  }
 })
 
 test('factory usa client existente por caminho lazy e continua injetável', async () => {

@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+import { createAdminProductCreateController } from '../../src/services/adminProductCreateController.js'
+import { validateAndMapAdminProductCreateInput } from '../../src/domain/adminProductCreateInput.js'
+
+const category = { id: 'chas-e-ervas', name: 'Chás e Ervas' }
+const input = { categoryId: category.id, name: 'Hibisco', pricePolicy: { priceCents: 100 } }
+const result = { product: { id: 1 }, inventory: { productId: 1 } }
+const entry = { product: { id: 1 }, inventory: { productId: 1 } }
+
+function controller(repository, navigate = () => {}) {
+  return createAdminProductCreateController({ loadRepository: async () => repository, navigate })
+}
+
+test('carrega categorias exclusivamente do repository Cloud', async () => {
+  const value = controller({ listCategories: async () => [category], listProducts: async () => [] })
+  await value.reload()
+  assert.deepEqual(value.getState().categories, [category])
+})
+
+test('categoria inexistente bloqueia submit antes do RPC', async () => {
+  let calls = 0
+  const value = controller({ createProduct: async () => { calls += 1 } })
+  assert.equal(await value.submit({ ...input, categoryId: 'local' }), false)
+  assert.equal(calls, 0)
+})
+
+test('submit válido chama uma vez, confirma refresh e navega', async () => {
+  let creates = 0
+  const navigations = []
+  const value = controller({
+    listCategories: async () => [category], listProducts: async () => [entry],
+    createProduct: async () => { creates += 1; return result },
+  }, (path) => navigations.push(path))
+  await value.reload()
+  assert.equal(await value.submit(input), true)
+  assert.equal(creates, 1)
+  assert.deepEqual(navigations, ['/admin/products'])
+})
+
+test('duplo submit é bloqueado', async () => {
+  let resolveCreate
+  let calls = 0
+  const pending = new Promise((resolve) => { resolveCreate = resolve })
+  const value = controller({
+    listCategories: async () => [category], listProducts: async () => [entry],
+    createProduct: () => { calls += 1; return pending },
+  })
+  await value.reload()
+  const first = value.submit(input)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(await value.submit(input), false)
+  assert.equal(calls, 1)
+  resolveCreate(result)
+  await first
+})
+
+test('write com refresh falho bloqueia reenvio e não navega', async () => {
+  let creates = 0
+  let reads = 0
+  const navigations = []
+  const value = controller({
+    listCategories: async () => { reads += 1; if (reads > 1) throw new Error('safe'); return [category] },
+    listProducts: async () => [],
+    createProduct: async () => { creates += 1; return result },
+  }, (path) => navigations.push(path))
+  await value.reload()
+  assert.equal(await value.submit(input), false)
+  assert.equal(value.getState().confirmationPending, true)
+  assert.equal(await value.submit(input), false)
+  assert.equal(creates, 1)
+  assert.deepEqual(navigations, [])
+})
+
+test('form Cloud não usa providers/localStorage nem oferece status ou estoque editável', async () => {
+  const source = await readFile(new URL('../../src/pages/admin/CloudProductCreatePage.jsx', import.meta.url), 'utf8')
+  for (const forbidden of ['useCatalog', 'useInventory', 'localStorage', 'stockQuantity', 'stockTrackingEnabled', 'updateProduct', 'setTrackedInventory']) {
+    assert.doesNotMatch(source, new RegExp(forbidden))
+  }
+  assert.doesNotMatch(source, /name="(?:id|sku|status|inventory)"/)
+  assert.match(source, /Gerados pelo backend/)
+  assert.match(source, /criado como rascunho/)
+})
+
+test('validação pura bloqueia vazio, categoria local e integer excedido', () => {
+  const base = {
+    name: '', slug: '', categoryId: 'local', saleType: 'bulk',
+    priceCents: 2147483648, sortOrder: '', isAvailable: true, isFeatured: false,
+    imagePrimary: '', shortDescription: '', description: '', usageSuggestion: '',
+    properties: '', cautions: '', ingredients: '', glutenStatement: '',
+  }
+  const result = validateAndMapAdminProductCreateInput(base, [category])
+  assert.equal(result.input, null)
+  assert.deepEqual(Object.keys(result.errors).sort(), ['categoryId', 'name', 'price', 'slug'])
+})
+
+test('input mapeado não gera id/sku/status/inventory nem configs', () => {
+  const form = {
+    name: ' Hibisco ', slug: 'hibisco', categoryId: category.id, saleType: 'bulk',
+    priceCents: 14000, sortOrder: '10', isAvailable: true, isFeatured: false,
+    imagePrimary: '', shortDescription: '', description: '', usageSuggestion: '',
+    properties: 'Natural', cautions: '', ingredients: '', glutenStatement: '',
+  }
+  const { input: mapped } = validateAndMapAdminProductCreateInput(form, [category])
+  assert.equal(mapped.name, 'Hibisco')
+  assert.equal(mapped.pricePolicy.priceCents, 14000)
+  for (const field of ['id', 'sku', 'status', 'inventory', 'bulkConfig', 'unitConfig']) {
+    assert.equal(Object.hasOwn(mapped, field), false)
+  }
+})
