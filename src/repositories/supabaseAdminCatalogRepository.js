@@ -8,6 +8,7 @@ import {
 } from '../domain/adminCatalogMapper.js'
 
 const POSTGRES_INTEGER_MAX = 2147483647
+const LIFECYCLE_ACTIONS = new Set(['publish', 'deactivate', 'reactivate', 'archive'])
 const UPDATE_FIELDS = new Set([
   'slug', 'name', 'categoryId', 'isAvailable', 'isFeatured', 'saleType',
   'priceCents', 'imagePrimary', 'shortDescription', 'description',
@@ -142,6 +143,8 @@ function normalizeError(error, operation) {
     EMPTY_PATCH: 'EMPTY_PATCH',
     STALE_PRODUCT_VERSION: 'STALE_PRODUCT_VERSION',
     SLUG_IMMUTABLE_AFTER_DRAFT: 'SLUG_IMMUTABLE_AFTER_DRAFT',
+    INVALID_LIFECYCLE_TRANSITION: 'INVALID_LIFECYCLE_TRANSITION',
+    PUBLICATION_PRICE_REQUIRED: 'PUBLICATION_PRICE_REQUIRED',
   }
   if ((backendCode === '22023' || backendCode === '40001') && productErrorCodes[error?.message]) {
     return new AdminCatalogRepositoryError(
@@ -227,6 +230,25 @@ export class SupabaseAdminCatalogRepository {
         product_id: productId,
         expected_version: expectedVersion,
         patch,
+      })
+      if (result?.error) throw result.error
+      return mapUpdatedAdminProduct(result?.data)
+    } catch (error) {
+      throw normalizeError(error, 'product')
+    }
+  }
+
+  async changeProductLifecycle(productId, expectedVersion, action) {
+    try {
+      if ((!Number.isSafeInteger(productId) && typeof productId !== 'string') ||
+          !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
+          !LIFECYCLE_ACTIONS.has(action)) {
+        throw new AdminCatalogRepositoryError('INVALID_LIFECYCLE_ACTION', 'Ação de produto inválida.')
+      }
+      const result = await this.client.schema('api').rpc('admin_change_product_lifecycle', {
+        product_id: productId,
+        expected_version: expectedVersion,
+        action,
       })
       if (result?.error) throw result.error
       return mapUpdatedAdminProduct(result?.data)

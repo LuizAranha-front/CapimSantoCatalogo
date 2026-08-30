@@ -23,6 +23,10 @@ export function useAdminCatalogList(options) {
       [controller],
     ),
     createCategory: useCallback(() => controller.createCategory(), [controller]),
+    changeProductLifecycle: useCallback(
+      (productId, action) => controller.changeProductLifecycle(productId, action),
+      [controller],
+    ),
   }
   return { ...state, ...actions }
 }

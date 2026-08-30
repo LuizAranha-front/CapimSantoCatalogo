@@ -105,16 +105,17 @@ test('resposta malformada é normalizada e não vira []', async () => {
   )
 })
 
-test('contrato expõe reads, creates e update de produto autorizado', () => {
+test('contrato expõe reads, creates, update e lifecycle autorizados', () => {
   assert.deepEqual(
     ADMIN_CATALOG_REPOSITORY_METHODS,
-    ['listCategories', 'listProducts', 'createCategory', 'createProduct', 'updateProduct'],
+    ['listCategories', 'listProducts', 'createCategory', 'createProduct', 'updateProduct', 'changeProductLifecycle'],
   )
   const { client } = createClient({})
   const repository = new SupabaseAdminCatalogRepository(client)
   assert.equal(typeof repository.createCategory, 'function')
   assert.equal(typeof repository.createProduct, 'function')
   assert.equal(typeof repository.updateProduct, 'function')
+  assert.equal(typeof repository.changeProductLifecycle, 'function')
   for (const method of ['updateCategory', 'deleteCategory', 'deleteProduct']) {
     assert.equal(typeof repository[method], 'undefined')
   }
@@ -318,6 +319,69 @@ test('updateProduct preserva fail-closed para acesso, transporte e erro backend'
   await assert.rejects(
     repository.updateProduct(1, 2, { name: 'Hibisco' }),
     (error) => error.code === 'ADMIN_CATALOG_TRANSPORT_ERROR' && !JSON.stringify(error).includes('secret'),
+  )
+})
+
+test('changeProductLifecycle chama RPC exato para todas as ações e preserva version', async () => {
+  for (const action of ['publish', 'deactivate', 'reactivate', 'archive']) {
+    const { client, calls } = createClient({
+      admin_change_product_lifecycle: { data: updatedProductResponse(), error: null },
+    })
+    const result = await new SupabaseAdminCatalogRepository(client)
+      .changeProductLifecycle(1, 2, action)
+    assert.deepEqual(calls, [
+      ['schema', 'api'],
+      ['rpc', 'admin_change_product_lifecycle', {
+        product_id: 1, expected_version: 2, action,
+      }],
+    ])
+    assert.equal(result.product.version, 2)
+    assert.equal(result.inventory.version, 1)
+  }
+})
+
+test('changeProductLifecycle rejeita ação inventada antes do RPC', async () => {
+  const { client, calls } = createClient({})
+  await assert.rejects(
+    new SupabaseAdminCatalogRepository(client).changeProductLifecycle(1, 2, 'unarchive'),
+    (error) => error.code === 'INVALID_LIFECYCLE_ACTION',
+  )
+  assert.deepEqual(calls, [])
+})
+
+test('changeProductLifecycle normaliza stale, transição e preço de publicação', async () => {
+  for (const [code, message, expected] of [
+    ['40001', 'STALE_PRODUCT_VERSION', 'STALE_PRODUCT_VERSION'],
+    ['22023', 'INVALID_LIFECYCLE_TRANSITION', 'INVALID_LIFECYCLE_TRANSITION'],
+    ['22023', 'PUBLICATION_PRICE_REQUIRED', 'PUBLICATION_PRICE_REQUIRED'],
+    ['P0001', 'ACTIVE_ADMIN_REQUIRED', 'ACTIVE_ADMIN_REQUIRED'],
+  ]) {
+    const { client } = createClient({
+      admin_change_product_lifecycle: { data: null, error: { code, message } },
+    })
+    await assert.rejects(
+      new SupabaseAdminCatalogRepository(client).changeProductLifecycle(1, 2, 'publish'),
+      (error) => error.code === expected,
+    )
+  }
+})
+
+test('changeProductLifecycle rejeita retorno malformado e distingue transporte', async () => {
+  const { client } = createClient({
+    admin_change_product_lifecycle: {
+      data: updatedProductResponse({ inventory: { version: 0 } }), error: null,
+    },
+  })
+  await assert.rejects(
+    new SupabaseAdminCatalogRepository(client).changeProductLifecycle(1, 2, 'publish'),
+    (error) => error.code === 'MALFORMED_RESPONSE',
+  )
+  const transport = new SupabaseAdminCatalogRepository({
+    schema() { return { rpc: async () => { throw new TypeError('network secret') } } },
+  })
+  await assert.rejects(
+    transport.changeProductLifecycle(1, 2, 'archive'),
+    (error) => error.code === 'ADMIN_CATALOG_TRANSPORT_ERROR',
   )
 })
 

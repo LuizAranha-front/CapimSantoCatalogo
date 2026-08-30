@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import AdminToast from '../../components/AdminToast'
+import { getProductLifecycleActions } from '../../domain/adminProductLifecycle'
 import { sortProductsByDisplayOrder } from '../../domain/productCatalog'
 import { useAdminCatalogList } from '../../hooks/useAdminCatalogList'
 import { formatCurrencyFromCents } from '../../utils/currency'
@@ -9,6 +10,15 @@ const SALE_TYPE_LABELS = { bulk: 'A granel', unit: 'Unidade' }
 const PRICE_UNIT_LABELS = { bulk: '/kg', unit: '/un.' }
 const STATUS_LABELS = {
   draft: 'Rascunho', active: 'Ativo', inactive: 'Inativo', archived: 'Arquivado',
+}
+const LIFECYCLE_LABELS = {
+  publish: 'Publicar', deactivate: 'Inativar', reactivate: 'Reativar', archive: 'Arquivar',
+}
+const LIFECYCLE_CONFIRMATIONS = {
+  publish: 'Publicar este produto no catálogo?',
+  deactivate: 'Inativar este produto?',
+  reactivate: 'Reativar este produto?',
+  archive: 'Arquivar este produto permanentemente? Esta ação é terminal.',
 }
 
 function getAdminCatalogErrorMessage(error) {
@@ -61,7 +71,28 @@ function ProductListPage() {
     cancelCategoryForm,
     setCategoryName,
     createCategory,
+    lifecycleProductId,
+    lifecycleError,
+    lifecycleSuccess,
+    lifecycleStale,
+    lifecycleConfirmationPending,
+    changeProductLifecycle,
   } = useAdminCatalogList()
+  useEffect(() => {
+    if (lifecycleSuccess) setToast({ type: 'success', message: lifecycleSuccess })
+  }, [lifecycleSuccess])
+  useEffect(() => {
+    if (!lifecycleError) return
+    const messages = {
+      STALE_PRODUCT_VERSION: 'Este produto mudou. Atualize os dados antes de tentar novamente.',
+      INVALID_LIFECYCLE_TRANSITION: 'Esta transição de status não é permitida.',
+      PUBLICATION_PRICE_REQUIRED: 'Informe um preço válido antes de publicar o produto.',
+    }
+    setToast({
+      type: 'error',
+      message: messages[lifecycleError.code] ?? 'Não foi possível alterar o status do produto.',
+    })
+  }, [lifecycleError])
   const categoryNames = useMemo(
     () => new Map(categories.map((category) => [category.id, category.name])),
     [categories],
@@ -89,8 +120,8 @@ function ProductListPage() {
     return (
       <main className="admin-products-page">
         <section className="empty-state" role="alert">
-          <h1>Não foi possível carregar os produtos</h1>
-          <p>{getAdminCatalogErrorMessage(error)}</p>
+          <h1>{lifecycleConfirmationPending ? 'A alteração pode ter sido salva, mas não foi confirmada.' : 'Não foi possível carregar os produtos'}</h1>
+          <p>{lifecycleConfirmationPending ? 'Atualize os dados antes de tentar outra ação.' : getAdminCatalogErrorMessage(error)}</p>
           <button className="admin-primary-button" type="button" onClick={reload}>
             Atualizar
           </button>
@@ -102,6 +133,11 @@ function ProductListPage() {
   return (
     <main className="admin-products-page">
       <AdminToast toast={toast} onClose={closeToast} />
+      {lifecycleStale && (
+        <p className="admin-form-error" role="alert">
+          Este produto foi alterado desde a última leitura. Clique em Atualizar antes de tentar novamente.
+        </p>
+      )}
       <header className="admin-products-header">
         <div>
           <p className="admin-eyebrow">Administração Cloud</p>
@@ -217,6 +253,8 @@ function ProductListPage() {
                         inventory.stockUnit === 'gram' ? 'g' : 'un.'
                       }`
                     : 'Não controlado'
+                  const lifecycleActions = getProductLifecycleActions(product.status)
+                  const isLifecyclePending = lifecycleProductId === product.id
                   return (
                     <tr key={product.id}>
                       <td>{product.id}</td><th scope="row">{product.name}</th>
@@ -233,7 +271,24 @@ function ProductListPage() {
                       <td>{product.isAvailable ? 'Disponível' : 'Indisponível'}</td>
                       <td>{product.isFeatured ? 'Sim' : 'Não'}</td>
                       <td>{product.sortOrder ?? '—'}</td>
-                      <td><Link to={`/admin/products/${product.id}`}>Editar</Link></td>
+                      <td>
+                        <div className="admin-row-actions">
+                          <Link to={`/admin/products/${product.id}`}>Editar</Link>
+                          {lifecycleActions.map((action) => (
+                            <button
+                              key={action}
+                              type="button"
+                              disabled={lifecycleProductId !== null || lifecycleStale || lifecycleConfirmationPending || (action === 'publish' && product.pricePolicy.priceCents <= 0)}
+                              onClick={() => {
+                                if (!window.confirm(LIFECYCLE_CONFIRMATIONS[action])) return
+                                void changeProductLifecycle(product.id, action)
+                              }}
+                            >
+                              {isLifecyclePending ? 'Processando...' : LIFECYCLE_LABELS[action]}
+                            </button>
+                          ))}
+                        </div>
+                      </td>
                     </tr>
                   )
                 })}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { createAdminCatalogListController } from '../../src/services/adminCatalogListController.js'
+import { getProductLifecycleActions } from '../../src/domain/adminProductLifecycle.js'
 
 function deferred() {
   let resolve
@@ -39,12 +40,27 @@ function createController(repository) {
   return createAdminCatalogListController({ loadRepository: async () => repository })
 }
 
+function lifecycleEntry(status = 'draft', version = 2, inventoryVersion = 1) {
+  return {
+    product: {
+      id: 1, name: 'Hibisco', categoryId: 'category-cloud', sortOrder: 10,
+      status, version, pricePolicy: { priceCents: 14000 },
+    },
+    inventory: {
+      productId: 1, trackingMode: 'untracked', stockUnit: 'gram',
+      version: inventoryVersion,
+    },
+  }
+}
+
 test('estado inicial é loading fail-closed sem catálogo local', () => {
   const controller = createController({})
   assert.deepEqual(controller.getState(), {
     categories: [], productEntries: [], isLoading: true, error: null,
     isCategoryFormOpen: false, categoryName: '', isCreatingCategory: false,
     categoryMutationError: null, categorySuccess: null,
+    lifecycleProductId: null, lifecycleError: null, lifecycleSuccess: null,
+    lifecycleStale: false, lifecycleConfirmationPending: false,
   })
 })
 
@@ -58,6 +74,8 @@ test('sucesso vazio representa zero produtos sem seeds', async () => {
     categories: [], productEntries: [], isLoading: false, error: null,
     isCategoryFormOpen: false, categoryName: '', isCreatingCategory: false,
     categoryMutationError: null, categorySuccess: null,
+    lifecycleProductId: null, lifecycleError: null, lifecycleSuccess: null,
+    lifecycleStale: false, lifecycleConfirmationPending: false,
   })
 })
 
@@ -333,7 +351,7 @@ test('rotas new e edit usam páginas Cloud e listagem não escreve produto', asy
   }
 })
 
-test('UI oferece create de categoria e link de edição, sem lifecycle', async () => {
+test('UI oferece create de categoria, edição e lifecycle sem inventory', async () => {
   const source = await readFile(
     new URL('../../src/pages/admin/ProductListPage.jsx', import.meta.url),
     'utf8',
@@ -342,9 +360,12 @@ test('UI oferece create de categoria e link de edição, sem lifecycle', async (
   assert.match(source, /Criar categoria/)
   assert.match(source, /Categorias cadastradas: \{categories\.length\}/)
   assert.match(source, />Editar<\/Link>/)
+  for (const action of ['Publicar', 'Inativar', 'Reativar', 'Arquivar']) {
+    assert.match(source, new RegExp(action))
+  }
   for (const action of [
     'Editar categoria', 'Excluir categoria',
-    'Publicar', 'Inativar', 'Reativar', 'Arquivar',
+    'Atualizar estoque', 'Controlar estoque',
   ]) {
     assert.doesNotMatch(source, new RegExp(action))
   }
@@ -359,4 +380,135 @@ test('ProductListPage consome flash transitório e limpa navigation state', asyn
   assert.match(source, /<AdminToast toast=\{toast\}/)
   assert.match(source, /navigate\(location\.pathname, \{ replace: true, state: null \}\)/)
   assert.doesNotMatch(source, /localStorage|sessionStorage/)
+})
+
+test('ações lifecycle são exatas por status e archived é terminal', () => {
+  assert.deepEqual(getProductLifecycleActions('draft'), ['publish', 'archive'])
+  assert.deepEqual(getProductLifecycleActions('active'), ['deactivate', 'archive'])
+  assert.deepEqual(getProductLifecycleActions('inactive'), ['reactivate', 'archive'])
+  assert.deepEqual(getProductLifecycleActions('archived'), [])
+  assert.deepEqual(getProductLifecycleActions('unknown'), [])
+})
+
+test('lifecycle usa version Cloud, preserva inventory e só confirma sucesso após refresh', async () => {
+  let reads = 0
+  const calls = []
+  const controller = createController({
+    listCategories: async () => [category()],
+    listProducts: async () => {
+      reads += 1
+      return [reads === 1 ? lifecycleEntry('draft', 2) : lifecycleEntry('active', 3)]
+    },
+    changeProductLifecycle: async (...args) => {
+      calls.push(args)
+      return lifecycleEntry('active', 3)
+    },
+  })
+  await controller.reload()
+  assert.equal(await controller.changeProductLifecycle(1, 'publish'), true)
+  assert.deepEqual(calls, [[1, 2, 'publish']])
+  assert.equal(reads, 2)
+  assert.equal(controller.getState().lifecycleSuccess, 'Produto publicado com sucesso.')
+  assert.equal(controller.getState().productEntries[0].product.version, 3)
+  assert.equal(controller.getState().productEntries[0].inventory.version, 1)
+})
+
+test('toast de lifecycle não é liberado antes do refresh remoto', async () => {
+  const categoriesRefresh = deferred()
+  const productsRefresh = deferred()
+  let categoryReads = 0
+  let productReads = 0
+  const controller = createController({
+    listCategories: () => {
+      categoryReads += 1
+      return categoryReads === 1 ? Promise.resolve([category()]) : categoriesRefresh.promise
+    },
+    listProducts: () => {
+      productReads += 1
+      return productReads === 1
+        ? Promise.resolve([lifecycleEntry('draft', 2)])
+        : productsRefresh.promise
+    },
+    changeProductLifecycle: async () => lifecycleEntry('active', 3),
+  })
+  await controller.reload()
+  const mutation = controller.changeProductLifecycle(1, 'publish')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(controller.getState().lifecycleSuccess, null)
+  assert.equal(controller.getState().lifecycleConfirmationPending, true)
+  categoriesRefresh.resolve([category()])
+  productsRefresh.resolve([lifecycleEntry('active', 3)])
+  assert.equal(await mutation, true)
+  assert.equal(controller.getState().lifecycleSuccess, 'Produto publicado com sucesso.')
+})
+
+test('lifecycle falha fechado se inventory version mudar', async () => {
+  let reads = 0
+  const controller = createController({
+    listCategories: async () => [category()],
+    listProducts: async () => {
+      reads += 1
+      return [reads === 1
+        ? lifecycleEntry('draft', 2, 1)
+        : lifecycleEntry('active', 3, 2)]
+    },
+    changeProductLifecycle: async () => lifecycleEntry('active', 3, 2),
+  })
+  await controller.reload()
+  assert.equal(await controller.changeProductLifecycle(1, 'publish'), false)
+  assert.equal(controller.getState().lifecycleSuccess, null)
+  assert.equal(controller.getState().lifecycleConfirmationPending, true)
+})
+
+test('lifecycle bloqueia duplo clique e ação impossível', async () => {
+  const pending = deferred()
+  let calls = 0
+  const controller = createController({
+    listCategories: async () => [category()],
+    listProducts: async () => [lifecycleEntry('draft', 2)],
+    changeProductLifecycle: () => { calls += 1; return pending.promise },
+  })
+  await controller.reload()
+  assert.equal(await controller.changeProductLifecycle(1, 'reactivate'), false)
+  const first = controller.changeProductLifecycle(1, 'publish')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(await controller.changeProductLifecycle(1, 'publish'), false)
+  assert.equal(calls, 1)
+  pending.resolve(lifecycleEntry('active', 3))
+  await first
+})
+
+test('stale lifecycle não faz retry e exige reload', async () => {
+  let calls = 0
+  const failure = Object.assign(new Error('safe'), { code: 'STALE_PRODUCT_VERSION' })
+  const controller = createController({
+    listCategories: async () => [category()],
+    listProducts: async () => [lifecycleEntry('draft', 2)],
+    changeProductLifecycle: async () => { calls += 1; throw failure },
+  })
+  await controller.reload()
+  assert.equal(await controller.changeProductLifecycle(1, 'publish'), false)
+  assert.equal(controller.getState().lifecycleStale, true)
+  assert.equal(await controller.changeProductLifecycle(1, 'publish'), false)
+  assert.equal(calls, 1)
+})
+
+test('write lifecycle com refresh falho não repete mutation nem mostra sucesso', async () => {
+  let reads = 0
+  let calls = 0
+  const controller = createController({
+    listCategories: async () => {
+      reads += 1
+      if (reads > 1) throw new Error('safe')
+      return [category()]
+    },
+    listProducts: async () => [lifecycleEntry('draft', 2)],
+    changeProductLifecycle: async () => { calls += 1; return lifecycleEntry('active', 3) },
+  })
+  await controller.reload()
+  assert.equal(await controller.changeProductLifecycle(1, 'publish'), false)
+  assert.equal(controller.getState().lifecycleConfirmationPending, true)
+  assert.equal(controller.getState().lifecycleSuccess, null)
+  assert.equal(await controller.changeProductLifecycle(1, 'publish'), false)
+  assert.equal(calls, 1)
 })

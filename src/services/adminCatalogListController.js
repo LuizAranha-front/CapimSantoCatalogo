@@ -8,7 +8,18 @@ const INITIAL_STATE = Object.freeze({
   isCreatingCategory: false,
   categoryMutationError: null,
   categorySuccess: null,
+  lifecycleProductId: null,
+  lifecycleError: null,
+  lifecycleSuccess: null,
+  lifecycleStale: false,
+  lifecycleConfirmationPending: false,
 })
+
+import {
+  canChangeProductLifecycle,
+  PRODUCT_LIFECYCLE_TARGET_STATUS,
+  PRODUCT_LIFECYCLE_SUCCESS,
+} from '../domain/adminProductLifecycle.js'
 
 async function loadDefaultRepository() {
   const { createSupabaseAdminCatalogRepository } = await import(
@@ -47,6 +58,8 @@ export function createAdminCatalogListController(options = {}) {
   let disposed = false
   let createInProgress = false
   let pendingCategoryConfirmation = false
+  let lifecycleInProgress = false
+  let pendingLifecycleConfirmation = null
   const listeners = new Set()
 
   const publish = (nextState) => {
@@ -70,6 +83,23 @@ export function createAdminCatalogListController(options = {}) {
       ])
       if (disposed || currentRequestId !== requestId) return false
       await validateCategoryReferences(categories, productEntries)
+      let lifecycleSuccess = state.lifecycleSuccess
+      if (pendingLifecycleConfirmation) {
+        const { result, action, inventoryVersion } = pendingLifecycleConfirmation
+        const confirmedEntry = productEntries.find(
+          ({ product }) => String(product.id) === String(result.product.id),
+        )
+        if (!confirmedEntry ||
+            confirmedEntry.product.status !== result.product.status ||
+            confirmedEntry.product.status !== PRODUCT_LIFECYCLE_TARGET_STATUS[action] ||
+            confirmedEntry.product.version !== result.product.version ||
+            confirmedEntry.inventory.version !== result.inventory.version ||
+            confirmedEntry.inventory.version !== inventoryVersion) {
+          throw Object.assign(new Error('safe'), { code: 'MALFORMED_RESPONSE' })
+        }
+        lifecycleSuccess = PRODUCT_LIFECYCLE_SUCCESS[action]
+        pendingLifecycleConfirmation = null
+      }
       const confirmsCreatedCategory = pendingCategoryConfirmation
       if (confirmsCreatedCategory) pendingCategoryConfirmation = false
       publish({
@@ -85,6 +115,11 @@ export function createAdminCatalogListController(options = {}) {
         categorySuccess: confirmsCreatedCategory
           ? 'Categoria criada com sucesso.'
           : state.categorySuccess,
+        lifecycleProductId: null,
+        lifecycleError: null,
+        lifecycleSuccess,
+        lifecycleStale: false,
+        lifecycleConfirmationPending: false,
       })
       return true
     } catch (error) {
@@ -158,6 +193,53 @@ export function createAdminCatalogListController(options = {}) {
     }
   }
 
+  const changeProductLifecycle = async (productId, action) => {
+    if (disposed || lifecycleInProgress || pendingLifecycleConfirmation || state.lifecycleStale) return false
+    const entry = state.productEntries.find(
+      ({ product }) => String(product.id) === String(productId),
+    )
+    if (!entry || !canChangeProductLifecycle(entry.product.status, action)) return false
+    lifecycleInProgress = true
+    publish({
+      ...state,
+      lifecycleProductId: entry.product.id,
+      lifecycleError: null,
+      lifecycleSuccess: null,
+    })
+    try {
+      const repository = await getRepository()
+      const result = await repository.changeProductLifecycle(
+        entry.product.id,
+        entry.product.version,
+        action,
+      )
+      pendingLifecycleConfirmation = {
+        result,
+        action,
+        inventoryVersion: entry.inventory.version,
+      }
+      publish({ ...state, lifecycleConfirmationPending: true })
+      const refreshed = await reload()
+      lifecycleInProgress = false
+      if (!refreshed && !disposed) {
+        publish({ ...state, lifecycleProductId: null, lifecycleConfirmationPending: true })
+      }
+      return refreshed
+    } catch (error) {
+      lifecycleInProgress = false
+      if (!disposed) {
+        publish({
+          ...state,
+          lifecycleProductId: null,
+          lifecycleError: error,
+          lifecycleSuccess: null,
+          lifecycleStale: error?.code === 'STALE_PRODUCT_VERSION',
+        })
+      }
+      return false
+    }
+  }
+
   return {
     getState: () => state,
     subscribe(listener) {
@@ -185,6 +267,7 @@ export function createAdminCatalogListController(options = {}) {
       publish({ ...state, categoryName, categoryMutationError: null, categorySuccess: null })
     },
     createCategory,
+    changeProductLifecycle,
     cancelPending() {
       requestId += 1
     },
