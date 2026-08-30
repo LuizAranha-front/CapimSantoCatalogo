@@ -170,6 +170,16 @@ export function mapAdminCategories(value) {
   return value.map((category, index) => mapCategory(category, `categories[${index}]`))
 }
 
+export function mapCreatedAdminCategory(value) {
+  const category = requireObject(value, 'category')
+  return {
+    id: requireString(category.id, 'category.id'),
+    name: requireString(category.name, 'category.name'),
+    sortOrder: requireInteger(category.sortOrder, 'category.sortOrder', 0),
+    version: requireInteger(category.version, 'category.version', 1),
+  }
+}
+
 export function mapAdminProducts(value) {
   if (!Array.isArray(value)) invalid('products')
   return value.map((entry, index) => {

@@ -2,6 +2,7 @@ import {
   AdminCatalogMappingError,
   mapAdminCategories,
   mapAdminProducts,
+  mapCreatedAdminCategory,
 } from '../domain/adminCatalogMapper.js'
 
 export class AdminCatalogRepositoryError extends Error {
@@ -27,6 +28,7 @@ function normalizeError(error) {
   const backendCode = typeof error?.code === 'string' ? error.code : null
   const status = Number.isInteger(error?.status) ? error.status : null
   const isUnauthorized =
+    backendCode === '42501' ||
     backendCode === 'ACTIVE_ADMIN_REQUIRED' ||
     error?.message === 'ACTIVE_ADMIN_REQUIRED'
   const isTransport =
@@ -41,6 +43,31 @@ function normalizeError(error) {
     return new AdminCatalogRepositoryError(
       'ACTIVE_ADMIN_REQUIRED',
       'Administrador ativo obrigatório.',
+      { code: backendCode, status },
+    )
+  }
+
+
+  if (backendCode === '22023' && error?.message === 'INVALID_CATEGORY_NAME') {
+    return new AdminCatalogRepositoryError(
+      'INVALID_CATEGORY_NAME',
+      'Informe um nome de categoria válido.',
+      { code: backendCode, status },
+    )
+  }
+
+  if (backendCode === '22023' && error?.message === 'INVALID_CATEGORY_ID') {
+    return new AdminCatalogRepositoryError(
+      'INVALID_CATEGORY_ID',
+      'O nome informado não pode gerar um identificador válido.',
+      { code: backendCode, status },
+    )
+  }
+
+  if (backendCode === '23505') {
+    return new AdminCatalogRepositoryError(
+      'CATEGORY_ALREADY_EXISTS',
+      'Já existe uma categoria com esse nome.',
       { code: backendCode, status },
     )
   }
@@ -78,6 +105,19 @@ export class SupabaseAdminCatalogRepository {
 
   listProducts() {
     return this.#list('admin_list_products', mapAdminProducts)
+  }
+
+
+  async createCategory(name) {
+    try {
+      const result = await this.client
+        .schema('api')
+        .rpc('admin_create_category', { name })
+      if (result?.error) throw result.error
+      return mapCreatedAdminCategory(result?.data)
+    } catch (error) {
+      throw normalizeError(error)
+    }
   }
 }
 

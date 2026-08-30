@@ -43,6 +43,8 @@ test('estado inicial é loading fail-closed sem catálogo local', () => {
   const controller = createController({})
   assert.deepEqual(controller.getState(), {
     categories: [], productEntries: [], isLoading: true, error: null,
+    isCategoryFormOpen: false, categoryName: '', isCreatingCategory: false,
+    categoryMutationError: null, categorySuccess: null,
   })
 })
 
@@ -54,6 +56,8 @@ test('sucesso vazio representa zero produtos sem seeds', async () => {
   await controller.reload()
   assert.deepEqual(controller.getState(), {
     categories: [], productEntries: [], isLoading: false, error: null,
+    isCategoryFormOpen: false, categoryName: '', isCreatingCategory: false,
+    categoryMutationError: null, categorySuccess: null,
   })
 })
 
@@ -184,6 +188,115 @@ test('categoria ausente é inconsistência explícita', async () => {
   assert.deepEqual(controller.getState().productEntries, [])
 })
 
+test('createCategory bloqueia nome vazio ou maior que 160 antes do repository', async () => {
+  let calls = 0
+  const controller = createController({
+    createCategory: async () => { calls += 1 },
+  })
+  controller.openCategoryForm()
+  controller.setCategoryName('   ')
+  assert.equal(await controller.createCategory(), false)
+  assert.equal(controller.getState().categoryMutationError.code, 'INVALID_CATEGORY_NAME')
+  controller.setCategoryName('x'.repeat(161))
+  assert.equal(await controller.createCategory(), false)
+  assert.equal(calls, 0)
+})
+
+test('nome válido chama create uma vez e sucesso depende do refresh', async () => {
+  const names = []
+  let listCalls = 0
+  const cloudCategory = category()
+  const controller = createController({
+    async createCategory(name) { names.push(name) },
+    async listCategories() { listCalls += 1; return [cloudCategory] },
+    async listProducts() { return [] },
+  })
+  controller.openCategoryForm()
+  controller.setCategoryName('  Categoria Cloud  ')
+  assert.equal(await controller.createCategory(), true)
+  assert.deepEqual(names, ['  Categoria Cloud  '])
+  assert.equal(listCalls, 1)
+  assert.deepEqual(controller.getState().categories, [cloudCategory])
+  assert.equal(controller.getState().categoryName, '')
+  assert.equal(controller.getState().isCategoryFormOpen, false)
+  assert.equal(controller.getState().categorySuccess, 'Categoria criada com sucesso.')
+})
+
+test('duplo submit durante create gera uma única chamada', async () => {
+  const pendingCreate = deferred()
+  let calls = 0
+  const controller = createController({
+    createCategory() { calls += 1; return pendingCreate.promise },
+    listCategories: async () => [category()],
+    listProducts: async () => [],
+  })
+  controller.openCategoryForm()
+  controller.setCategoryName('Categoria Cloud')
+  const first = controller.createCategory()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const second = controller.createCategory()
+  assert.equal(await second, false)
+  assert.equal(calls, 1)
+  pendingCreate.resolve({ id: 'category-cloud' })
+  assert.equal(await first, true)
+})
+
+test('erro de create mantém formulário e não cria categoria local', async () => {
+  const failure = Object.assign(new Error('safe'), { code: 'CATEGORY_ALREADY_EXISTS' })
+  let listCalls = 0
+  const controller = createController({
+    createCategory: async () => { throw failure },
+    listCategories: async () => { listCalls += 1; return [] },
+    listProducts: async () => [],
+  })
+  controller.openCategoryForm()
+  controller.setCategoryName('Categoria Cloud')
+  assert.equal(await controller.createCategory(), false)
+  assert.equal(controller.getState().isCategoryFormOpen, true)
+  assert.equal(controller.getState().categoryName, 'Categoria Cloud')
+  assert.equal(controller.getState().categoryMutationError, failure)
+  assert.deepEqual(controller.getState().categories, [])
+  assert.equal(listCalls, 0)
+})
+
+test('write concluído com refresh falho não repete create', async () => {
+  let createCalls = 0
+  let shouldFailRefresh = true
+  const controller = createController({
+    createCategory: async () => { createCalls += 1 },
+    listCategories: async () => {
+      if (shouldFailRefresh) throw Object.assign(new Error('safe'), { code: 'X' })
+      return [category()]
+    },
+    listProducts: async () => [],
+  })
+  controller.openCategoryForm()
+  controller.setCategoryName('Categoria Cloud')
+  assert.equal(await controller.createCategory(), false)
+  assert.ok(controller.getState().error)
+  assert.equal(createCalls, 1)
+  assert.equal(await controller.createCategory(), false)
+  assert.equal(createCalls, 1)
+
+  shouldFailRefresh = false
+  assert.equal(await controller.reload(), true)
+  assert.equal(createCalls, 1)
+  assert.equal(controller.getState().categorySuccess, 'Categoria criada com sucesso.')
+})
+
+test('perda de acesso administrativo bloqueia novas tentativas até refresh', async () => {
+  const denied = Object.assign(new Error('safe'), { code: 'ACTIVE_ADMIN_REQUIRED' })
+  let calls = 0
+  const controller = createController({
+    createCategory: async () => { calls += 1; throw denied },
+  })
+  controller.openCategoryForm()
+  controller.setCategoryName('Categoria Cloud')
+  await controller.createCategory()
+  await controller.createCategory()
+  assert.equal(calls, 1)
+})
+
 test('ProductListPage não usa providers, seeds ou operações locais', async () => {
   const source = await readFile(
     new URL('../../src/pages/admin/ProductListPage.jsx', import.meta.url),
@@ -217,5 +330,21 @@ test('rotas new/edit redirecionam e camada nova não chama RPCs de escrita', asy
     'admin_set_inventory', 'admin_transition_product_status',
   ]) {
     assert.doesNotMatch(newLayer, new RegExp(rpc))
+  }
+})
+
+test('UI oferece somente create de categoria e nenhuma mutação de produto/categoria', async () => {
+  const source = await readFile(
+    new URL('../../src/pages/admin/ProductListPage.jsx', import.meta.url),
+    'utf8',
+  )
+  assert.match(source, /Nova categoria/)
+  assert.match(source, /Criar categoria/)
+  assert.match(source, /Categorias cadastradas: \{categories\.length\}/)
+  for (const action of [
+    'Editar categoria', 'Excluir categoria', 'Novo produto', 'Editar produto',
+    'Publicar', 'Inativar', 'Reativar', 'Arquivar',
+  ]) {
+    assert.doesNotMatch(source, new RegExp(action))
   }
 })

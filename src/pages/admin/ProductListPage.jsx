@@ -22,8 +22,36 @@ function getAdminCatalogErrorMessage(error) {
   return 'Não foi possível carregar o catálogo administrativo.'
 }
 
+function getCategoryMutationErrorMessage(error) {
+  if (error?.code === 'INVALID_CATEGORY_NAME') {
+    return error.message
+  }
+  if (error?.code === 'INVALID_CATEGORY_ID') {
+    return 'O nome informado não pode gerar um identificador válido.'
+  }
+  if (error?.code === 'CATEGORY_ALREADY_EXISTS') {
+    return 'Já existe uma categoria com esse nome.'
+  }
+  return getAdminCatalogErrorMessage(error)
+}
+
 function ProductListPage() {
-  const { categories, productEntries, isLoading, error, reload } = useAdminCatalogList()
+  const {
+    categories,
+    productEntries,
+    isLoading,
+    error,
+    isCategoryFormOpen,
+    categoryName,
+    isCreatingCategory,
+    categoryMutationError,
+    categorySuccess,
+    reload,
+    openCategoryForm,
+    cancelCategoryForm,
+    setCategoryName,
+    createCategory,
+  } = useAdminCatalogList()
   const categoryNames = useMemo(
     () => new Map(categories.map((category) => [category.id, category.name])),
     [categories],
@@ -54,7 +82,7 @@ function ProductListPage() {
           <h1>Não foi possível carregar os produtos</h1>
           <p>{getAdminCatalogErrorMessage(error)}</p>
           <button className="admin-primary-button" type="button" onClick={reload}>
-            Tentar novamente
+            Atualizar
           </button>
         </section>
       </main>
@@ -79,8 +107,73 @@ function ProductListPage() {
           <button className="admin-secondary-button" type="button" onClick={reload}>
             Atualizar
           </button>
+          <button className="admin-primary-button" type="button" onClick={openCategoryForm}>
+            Nova categoria
+          </button>
         </div>
       </header>
+
+      {categorySuccess && (
+        <p className="admin-action-success" role="status">{categorySuccess}</p>
+      )}
+
+      {isCategoryFormOpen && (
+        <form
+          className="admin-form-section"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void createCategory()
+          }}
+        >
+          <h2>Nova categoria</h2>
+          <label htmlFor="admin-category-name">Nome da categoria</label>
+          <input
+            id="admin-category-name"
+            type="text"
+            value={categoryName}
+            maxLength={160}
+            disabled={isCreatingCategory}
+            onChange={(event) => setCategoryName(event.target.value)}
+          />
+          {categoryMutationError && (
+            <p className="admin-form-error" role="alert">
+              {getCategoryMutationErrorMessage(categoryMutationError)}
+            </p>
+          )}
+          <div className="admin-form-actions">
+            <button
+              className="admin-secondary-button"
+              type="button"
+              disabled={isCreatingCategory}
+              onClick={cancelCategoryForm}
+            >
+              Cancelar
+            </button>
+            <button
+              className="admin-primary-button"
+              type="submit"
+              disabled={isCreatingCategory}
+            >
+              {isCreatingCategory ? 'Criando...' : 'Criar categoria'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <section className="admin-form-section" aria-labelledby="categories-title">
+        <h2 id="categories-title">Categorias cadastradas: {categories.length}</h2>
+        {categories.length === 0 ? (
+          <p>Nenhuma categoria cadastrada.</p>
+        ) : (
+          <ul>
+            {categories.map((category) => (
+              <li key={category.id}>
+                {category.name} — ordem {category.sortOrder}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {products.length === 0 ? (
         <section className="empty-state" role="status">

@@ -14,6 +14,15 @@ export function useAdminCatalogList(options) {
     }
   }, [controller])
 
-  const reload = useCallback(() => controller.reload(), [controller])
-  return { ...state, reload }
+  const actions = {
+    reload: useCallback(() => controller.reload(), [controller]),
+    openCategoryForm: useCallback(() => controller.openCategoryForm(), [controller]),
+    cancelCategoryForm: useCallback(() => controller.cancelCategoryForm(), [controller]),
+    setCategoryName: useCallback(
+      (categoryName) => controller.setCategoryName(categoryName),
+      [controller],
+    ),
+    createCategory: useCallback(() => controller.createCategory(), [controller]),
+  }
+  return { ...state, ...actions }
 }
