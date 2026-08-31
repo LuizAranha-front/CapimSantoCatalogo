@@ -170,6 +170,8 @@ test('página é Cloud e identidade, status e inventory são read-only', async (
   assert.doesNotMatch(source, /createSlug|slugManual/)
   assert.match(source, /O slug só pode ser alterado enquanto o produto está em rascunho\./)
   assert.match(source, /Define a posição relativa do produto no catálogo\. Números menores aparecem primeiro\. Ex\.: 10, 20, 30\.\.\./)
+  assert.match(source, /onWheel=\{blurNumberInputOnWheel\}/)
+  assert.doesNotMatch(source, /onKeyDown=/)
 })
 
 test('no-op, saving, stale e action bar permanecem visíveis no contexto do formulário', async () => {

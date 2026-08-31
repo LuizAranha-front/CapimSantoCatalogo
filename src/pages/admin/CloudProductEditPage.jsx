@@ -4,6 +4,7 @@ import { buildAdminProductPatch, createAdminProductEditForm } from '../../domain
 import { useAdminProductEdit } from '../../hooks/useAdminProductEdit'
 import { formatCurrencyInput } from '../../utils/formatCurrencyInput'
 import { parseCurrencyDigitsToCents } from '../../utils/parseCurrencyDigitsToCents'
+import { blurNumberInputOnWheel } from '../../utils/blurNumberInputOnWheel'
 import AdminToast from '../../components/AdminToast'
 import AdminFormActionBar from '../../components/AdminFormActionBar'
 import AdminEditorialFields from '../../components/AdminEditorialFields'
@@ -85,7 +86,7 @@ function CloudProductEditPage() {
         <label className="admin-form-field"><span>Categoria</span><select value={form.categoryId} onChange={(e)=>update('categoryId',e.target.value)}>{state.categories.map((category)=><option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
         <label className="admin-form-field"><span>Venda</span><select value={form.saleType} onChange={(e)=>update('saleType',e.target.value)}><option value="bulk">A granel</option><option value="unit">Unidade</option></select></label>
         <label className="admin-form-field"><span>Preço (R$)</span><input inputMode="numeric" value={formatCurrencyInput(form.priceCents)} onChange={(e)=>{try{const value=parseCurrencyDigitsToCents(e.target.value);if(value!==null)update('priceCents',value)}catch{setErrors((current)=>({...current,price:'Valor muito alto.'}))}}} />{errors.price && <span className="admin-field-error">{errors.price}</span>}</label>
-        <label className="admin-form-field"><span>Ordem</span><input type="number" min="0" value={form.sortOrder} onChange={(e)=>update('sortOrder',e.target.value)} /><span className="admin-field-helper">Define a posição relativa do produto no catálogo. Números menores aparecem primeiro. Ex.: 10, 20, 30...</span>{errors.sortOrder && <span className="admin-field-error">{errors.sortOrder}</span>}</label>
+        <label className="admin-form-field"><span>Ordem</span><input type="number" min="0" value={form.sortOrder} onChange={(e)=>update('sortOrder',e.target.value)} onWheel={blurNumberInputOnWheel} /><span className="admin-field-helper">Define a posição relativa do produto no catálogo. Números menores aparecem primeiro. Ex.: 10, 20, 30...</span>{errors.sortOrder && <span className="admin-field-error">{errors.sortOrder}</span>}</label>
         <label><input type="checkbox" checked={form.isAvailable} onChange={(e)=>update('isAvailable',e.target.checked)} /> Disponível</label>
         <label><input type="checkbox" checked={form.isFeatured} onChange={(e)=>update('isFeatured',e.target.checked)} /> Destaque</label>
       </div></fieldset>

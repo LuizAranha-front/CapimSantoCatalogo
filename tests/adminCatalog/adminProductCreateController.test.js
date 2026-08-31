@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { createAdminProductCreateController } from '../../src/services/adminProductCreateController.js'
 import { validateAndMapAdminProductCreateInput } from '../../src/domain/adminProductCreateInput.js'
+import { blurNumberInputOnWheel } from '../../src/utils/blurNumberInputOnWheel.js'
 
 const category = { id: 'chas-e-ervas', name: 'Chás e Ervas' }
 const input = { categoryId: category.id, name: 'Hibisco', pricePolicy: { priceCents: 100 } }
@@ -152,6 +153,30 @@ test('create distingue slug automático do manual e orienta a ordem sem definir 
   assert.match(source, /Gerado automaticamente a partir do nome\. Você pode editar este valor\./)
   assert.match(source, /Slug definido manualmente\./)
   assert.match(source, /Define a posição relativa do produto no catálogo\. Números menores aparecem primeiro\. Ex\.: 10, 20, 30\.\.\./)
+  assert.match(source, /onWheel=\{blurNumberInputOnWheel\}/)
+})
+
+test('wheel desfoca input numérico sem alterar valor nem bloquear rolagem', () => {
+  let blurCalls = 0
+  let preventDefaultCalls = 0
+  const input = { value: '40', blur: () => { blurCalls += 1 } }
+  blurNumberInputOnWheel({
+    currentTarget: input,
+    preventDefault: () => { preventDefaultCalls += 1 },
+  })
+  assert.equal(input.value, '40')
+  assert.equal(blurCalls, 1)
+  assert.equal(preventDefaultCalls, 0)
+})
+
+test('mapper preserva Ordem 40 sem cálculo ou normalização', () => {
+  const form = {
+    name: 'Milho', slug: 'milho', categoryId: category.id, saleType: 'bulk',
+    priceCents: 12000, sortOrder: '40', isAvailable: true, isFeatured: false,
+    imagePrimary: '', shortDescription: '', description: '', usageSuggestion: '',
+    properties: '', cautions: '', ingredients: '', glutenStatement: '',
+  }
+  assert.equal(validateAndMapAdminProductCreateInput(form, [category]).input.sortOrder, 40)
 })
 
 test('validação pura bloqueia vazio, categoria local e integer excedido', () => {

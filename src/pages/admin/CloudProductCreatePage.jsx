@@ -8,6 +8,7 @@ import {
 import { createSlug } from '../../utils/createSlug'
 import { formatCurrencyInput } from '../../utils/formatCurrencyInput'
 import { parseCurrencyDigitsToCents } from '../../utils/parseCurrencyDigitsToCents'
+import { blurNumberInputOnWheel } from '../../utils/blurNumberInputOnWheel'
 import AdminToast from '../../components/AdminToast'
 import AdminFormActionBar from '../../components/AdminFormActionBar'
 import AdminEditorialFields from '../../components/AdminEditorialFields'
@@ -74,7 +75,7 @@ function CloudProductCreatePage() {
           />
           {errors.price && <span className="admin-field-error">{errors.price}</span>}
         </label>
-        <label className="admin-form-field"><span>Ordem</span><input type="number" min="0" max={POSTGRES_INTEGER_MAX} value={form.sortOrder} onChange={(e)=>update('sortOrder',e.target.value)} /><span className="admin-field-helper">Define a posição relativa do produto no catálogo. Números menores aparecem primeiro. Ex.: 10, 20, 30...</span>{errors.sortOrder && <span className="admin-field-error">{errors.sortOrder}</span>}</label>
+        <label className="admin-form-field"><span>Ordem</span><input type="number" min="0" max={POSTGRES_INTEGER_MAX} value={form.sortOrder} onChange={(e)=>update('sortOrder',e.target.value)} onWheel={blurNumberInputOnWheel} /><span className="admin-field-helper">Define a posição relativa do produto no catálogo. Números menores aparecem primeiro. Ex.: 10, 20, 30...</span>{errors.sortOrder && <span className="admin-field-error">{errors.sortOrder}</span>}</label>
         <label className="admin-form-field"><span><input type="checkbox" checked={form.isAvailable} onChange={(e)=>update('isAvailable',e.target.checked)} /> Disponível</span></label>
         <label className="admin-form-field"><span><input type="checkbox" checked={form.isFeatured} onChange={(e)=>update('isFeatured',e.target.checked)} /> Destaque</span></label>
       </div></fieldset>

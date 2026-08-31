@@ -628,6 +628,23 @@ test('inventory Cloud abre com unidade derivada e untracked exige quantidade ini
   assert.equal(calls, 0)
 })
 
+test('inputs numéricos administrativos usam proteção de wheel consistente', async () => {
+  const [createPage, editPage, inventoryPanel, legacyForm] = await Promise.all([
+    readFile(new URL('../../src/pages/admin/CloudProductCreatePage.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/pages/admin/CloudProductEditPage.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/components/AdminInventoryPanel.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/pages/admin/ProductFormPage.jsx', import.meta.url), 'utf8'),
+  ])
+  for (const source of [createPage, editPage, inventoryPanel, legacyForm]) {
+    assert.match(source, /onWheel=\{blurNumberInputOnWheel\}/)
+  }
+  assert.doesNotMatch(createPage, /onKeyDown=/)
+  assert.doesNotMatch(editPage, /onKeyDown=/)
+  assert.match(inventoryPanel, /step="1"/)
+  assert.match(inventoryPanel, /max="2147483647"/)
+  assert.match(createPage, /inputMode="numeric"[\s\S]*formatCurrencyInput/)
+})
+
 test('inventory usa inventory.version, aceita zero e preserva product.version', async () => {
   const calls = []
   let reads = 0

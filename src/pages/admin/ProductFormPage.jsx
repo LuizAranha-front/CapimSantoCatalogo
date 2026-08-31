@@ -7,6 +7,7 @@ import { formatCurrencyInput } from '../../utils/formatCurrencyInput'
 import { parseCurrencyDigitsToCents } from '../../utils/parseCurrencyDigitsToCents'
 import { parseLines } from '../../utils/parseLines'
 import { parseStockDigits } from '../../utils/parseStockDigits'
+import { blurNumberInputOnWheel } from '../../utils/blurNumberInputOnWheel'
 
 function getNextSortOrder(products) {
   const currentMaximum = products.reduce((maximum, product) => {
@@ -744,6 +745,7 @@ function ProductFormPage() {
                 type="number"
                 value={form.sortOrder}
                 onChange={(event) => updateField('sortOrder', event.target.value)}
+                onWheel={blurNumberInputOnWheel}
                 aria-invalid={Boolean(errors.sortOrder)}
               />
               <FieldError message={errors.sortOrder} />

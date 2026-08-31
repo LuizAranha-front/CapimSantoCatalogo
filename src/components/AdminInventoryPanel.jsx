@@ -1,3 +1,5 @@
+import { blurNumberInputOnWheel } from '../utils/blurNumberInputOnWheel'
+
 function getInventoryErrorMessage(error) {
   const messages = {
     INVALID_INVENTORY_QUANTITY: 'Informe uma quantidade inteira entre 0 e 2147483647.',
@@ -65,6 +67,7 @@ function AdminInventoryPanel({
         value={quantity}
         disabled={isBlocked}
         onChange={(event) => onQuantityChange(event.target.value)}
+        onWheel={blurNumberInputOnWheel}
       />
 
       {stale && (
