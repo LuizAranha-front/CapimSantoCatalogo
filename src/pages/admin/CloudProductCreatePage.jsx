@@ -55,7 +55,7 @@ function CloudProductCreatePage() {
       <fieldset className="admin-form-section" disabled={isSubmitting || confirmationPending}><legend>Produto</legend><div className="admin-form-grid">
         <label className="admin-form-field admin-form-field-wide"><span>Nome</span><input value={form.name} onChange={(e) => { const name=e.target.value; setForm((c)=>({...c,name,slug:slugManual?c.slug:createSlug(name)})) }} />{errors.name && <span className="admin-field-error">{errors.name}</span>}</label>
         <div className="admin-form-field"><span>ID / SKU</span><span>Gerados pelo backend</span></div>
-        <label className="admin-form-field"><span>Slug</span><input value={form.slug} onChange={(e)=>{setSlugManual(true);update('slug',e.target.value)}} />{errors.slug && <span className="admin-field-error">{errors.slug}</span>}</label>
+        <label className="admin-form-field"><span>Slug</span><input value={form.slug} onChange={(e)=>{setSlugManual(true);update('slug',e.target.value)}} /><span className="admin-field-helper">{slugManual ? 'Slug definido manualmente.' : 'Gerado automaticamente a partir do nome. Você pode editar este valor.'}</span>{errors.slug && <span className="admin-field-error">{errors.slug}</span>}</label>
         <label className="admin-form-field"><span>Categoria</span><select value={form.categoryId} onChange={(e)=>update('categoryId',e.target.value)}><option value="">Selecione</option>{categories.map((c)=><option key={c.id} value={c.id}>{c.name}</option>)}</select>{errors.categoryId && <span className="admin-field-error">{errors.categoryId}</span>}</label>
         <label className="admin-form-field"><span>Venda</span><select value={form.saleType} onChange={(e)=>update('saleType',e.target.value)}><option value="bulk">A granel</option><option value="unit">Unidade</option></select></label>
         <label className="admin-form-field">
@@ -74,7 +74,7 @@ function CloudProductCreatePage() {
           />
           {errors.price && <span className="admin-field-error">{errors.price}</span>}
         </label>
-        <label className="admin-form-field"><span>Ordem</span><input type="number" min="0" max={POSTGRES_INTEGER_MAX} value={form.sortOrder} onChange={(e)=>update('sortOrder',e.target.value)} /></label>
+        <label className="admin-form-field"><span>Ordem</span><input type="number" min="0" max={POSTGRES_INTEGER_MAX} value={form.sortOrder} onChange={(e)=>update('sortOrder',e.target.value)} /><span className="admin-field-helper">Define a posição relativa do produto no catálogo. Números menores aparecem primeiro. Ex.: 10, 20, 30...</span>{errors.sortOrder && <span className="admin-field-error">{errors.sortOrder}</span>}</label>
         <label className="admin-form-field"><span><input type="checkbox" checked={form.isAvailable} onChange={(e)=>update('isAvailable',e.target.checked)} /> Disponível</span></label>
         <label className="admin-form-field"><span><input type="checkbox" checked={form.isFeatured} onChange={(e)=>update('isFeatured',e.target.checked)} /> Destaque</span></label>
       </div></fieldset>

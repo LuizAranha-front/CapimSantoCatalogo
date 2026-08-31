@@ -415,10 +415,10 @@ test('categorias iniciam recolhidas com controle acessível e grid responsivo', 
 })
 
 test('tabela usa badges textuais e mantém ações administrativas visíveis', async () => {
-  const source = await readFile(
-    new URL('../../src/pages/admin/ProductListPage.jsx', import.meta.url),
-    'utf8',
-  )
+  const [source, css] = await Promise.all([
+    readFile(new URL('../../src/pages/admin/ProductListPage.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/App.css', import.meta.url), 'utf8'),
+  ])
   assert.match(source, /admin-status-badge admin-status-\$\{product\.status\}/)
   assert.match(source, /admin-availability-badge/)
   assert.match(source, />Editar<\/Link>/)
@@ -426,6 +426,10 @@ test('tabela usa badges textuais e mantém ações administrativas visíveis', a
   for (const action of ['Publicar', 'Inativar', 'Reativar', 'Arquivar']) {
     assert.match(source, new RegExp(action))
   }
+  assert.match(css, /\.admin-row-actions\s*\{[\s\S]*flex-wrap: wrap;/)
+  assert.match(css, /\.admin-products-table td:nth-child\(4\)[\s\S]*white-space: normal;/)
+  assert.match(css, /\.admin-products-table td:nth-child\(5\)[\s\S]*white-space: normal;/)
+  assert.match(css, /\.admin-products-table td:nth-child\(3\)[\s\S]*white-space: nowrap;/)
 })
 
 test('ProductListPage consome flash transitório e limpa navigation state', async () => {

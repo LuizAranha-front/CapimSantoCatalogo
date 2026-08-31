@@ -40,6 +40,20 @@ test('patch mínimo omite inalterados e inclui somente mudanças', () => {
   assert.deepEqual(buildAdminProductPatch(product, initial, { ...initial, sortOrder: '20', isFeatured: true }, [category]).patch, { isFeatured: true, sortOrder: 20 })
 })
 
+test('draft preserva slug explícito em patches slug-only e slug com sortOrder', () => {
+  const product = entry(2, { slug: 'semente-de-chia', sortOrder: 16, status: 'draft' }).product
+  const initial = createAdminProductEditForm(product)
+  assert.deepEqual(
+    buildAdminProductPatch(product, initial, { ...initial, slug: 'chia' }, [category]).patch,
+    { slug: 'chia' },
+  )
+  assert.deepEqual(
+    buildAdminProductPatch(product, initial, { ...initial, slug: 'chia', sortOrder: '20' }, [category]).patch,
+    { slug: 'chia', sortOrder: 20 },
+  )
+  assert.deepEqual(buildAdminProductPatch(product, initial, initial, [category]).patch, {})
+})
+
 test('nullable alterado para vazio vira null sem converter array inalterado', () => {
   const product = entry().product
   const initial = createAdminProductEditForm(product)
@@ -58,8 +72,8 @@ test('controller usa produto, categoria e version vindos do backend', async () =
   })
   await value.reload()
   assert.equal(value.getState().entry.product.version, 2)
-  await value.submit({ name: 'Novo nome' })
-  assert.deepEqual(calls[0], [1, 2, { name: 'Novo nome' }])
+  await value.submit({ slug: 'chia', sortOrder: 20 })
+  assert.deepEqual(calls[0], [1, 2, { slug: 'chia', sortOrder: 20 }])
 })
 
 test('categoria atual ausente falha fechado antes de editar', async () => {
@@ -151,6 +165,11 @@ test('página é Cloud e identidade, status e inventory são read-only', async (
   assert.match(source, /value=\{STATUS_LABELS\[product\.status\]\} readOnly/)
   assert.match(source, /value=\{inventoryLabel\} readOnly/)
   assert.match(source, /readOnly=\{product\.status !== 'draft'\}/)
+  assert.match(source, /value=\{form\.slug\}/)
+  assert.match(source, /onChange=\{\(e\)=>update\('slug',e\.target\.value\)\}/)
+  assert.doesNotMatch(source, /createSlug|slugManual/)
+  assert.match(source, /O slug só pode ser alterado enquanto o produto está em rascunho\./)
+  assert.match(source, /Define a posição relativa do produto no catálogo\. Números menores aparecem primeiro\. Ex\.: 10, 20, 30\.\.\./)
 })
 
 test('no-op, saving, stale e action bar permanecem visíveis no contexto do formulário', async () => {

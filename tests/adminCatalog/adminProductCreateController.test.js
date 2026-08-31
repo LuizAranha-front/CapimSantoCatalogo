@@ -145,6 +145,15 @@ test('create e edit compartilham labels editoriais acessíveis em português', a
   assert.match(fields, /Caminho ou URL da imagem principal do produto\./)
 })
 
+test('create distingue slug automático do manual e orienta a ordem sem definir default', async () => {
+  const source = await readFile(new URL('../../src/pages/admin/CloudProductCreatePage.jsx', import.meta.url), 'utf8')
+  assert.match(source, /sortOrder: ''/)
+  assert.match(source, /setSlugManual\(true\)/)
+  assert.match(source, /Gerado automaticamente a partir do nome\. Você pode editar este valor\./)
+  assert.match(source, /Slug definido manualmente\./)
+  assert.match(source, /Define a posição relativa do produto no catálogo\. Números menores aparecem primeiro\. Ex\.: 10, 20, 30\.\.\./)
+})
+
 test('validação pura bloqueia vazio, categoria local e integer excedido', () => {
   const base = {
     name: '', slug: '', categoryId: 'local', saleType: 'bulk',
