@@ -6,6 +6,7 @@ import {
 } from '../domain/cartSelection'
 import { isProductPurchasable } from '../domain/productAvailability'
 import {
+  canReconcileCartCatalog,
   readStoredCartItems,
   reconcileCartItems,
   saveCartItems,
@@ -90,7 +91,11 @@ export function CartProvider({ children }) {
   const [cartItems, dispatch] = useReducer(cartReducer, [])
   const [isHydrated, setIsHydrated] = useState(false)
   const [cartActionError, setCartActionError] = useState('')
-  const canUseCatalog = isCatalogReady && !isCatalogLoading && !catalogError
+  const canUseCatalog = canReconcileCartCatalog({
+    isReady: isCatalogReady,
+    isLoading: isCatalogLoading,
+    error: catalogError,
+  })
   const canValidateInventory =
     isInventoryReady && !isInventoryLoading && !inventoryError
 

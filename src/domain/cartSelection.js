@@ -49,6 +49,7 @@ export function createCartItemFromSelection(product, selection) {
     return {
       itemKey: createCartItemKey(product.id, 'bulk', selection.weightGrams),
       productId: product.id,
+      productSlug: product.slug,
       saleType: 'bulk',
       weightGrams: selection.weightGrams,
       // quantity is the number of equal-weight packages in this cart line.
@@ -70,6 +71,7 @@ export function createCartItemFromSelection(product, selection) {
     return {
       itemKey: createCartItemKey(product.id, 'unit'),
       productId: product.id,
+      productSlug: product.slug,
       saleType: 'unit',
       // quantity is the number of commercial units in this cart line.
       quantity: selection.quantity,

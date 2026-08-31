@@ -5,6 +5,39 @@ import {
 
 export const CART_STORAGE_KEY = 'capimSantoCart'
 
+export function canReconcileCartCatalog({ isReady, isLoading, error }) {
+  return isReady && !isLoading && !error
+}
+
+function findUniqueProductBySlug(products, productSlug) {
+  if (typeof productSlug !== 'string' || productSlug.length === 0) {
+    return null
+  }
+
+  const matches = products.filter((product) => product.slug === productSlug)
+
+  return matches.length === 1 ? matches[0] : null
+}
+
+function resolveStoredProduct(entry, products) {
+  const productById = products.find((candidate) => candidate.id === entry.productId)
+  const hasProductSlug = Object.hasOwn(entry, 'productSlug')
+
+  if (!hasProductSlug) {
+    return productById ?? null
+  }
+
+  if (typeof entry.productSlug !== 'string' || entry.productSlug.length === 0) {
+    return null
+  }
+
+  if (productById?.slug === entry.productSlug) {
+    return productById
+  }
+
+  return findUniqueProductBySlug(products, entry.productSlug)
+}
+
 function normalizeStoredItem(entry, products) {
   if (!entry || typeof entry !== 'object') {
     return null
@@ -16,7 +49,11 @@ function normalizeStoredItem(entry, products) {
     return null
   }
 
-  const product = products.find((candidate) => candidate.id === productId)
+  if (!Number.isSafeInteger(productId)) {
+    return null
+  }
+
+  const product = resolveStoredProduct(entry, products)
 
   if (!product) {
     return null
@@ -52,29 +89,42 @@ function normalizeStoredItem(entry, products) {
   return null
 }
 
+function consolidateCartItems(cartItems) {
+  const itemsByKey = new Map()
+  const invalidKeys = new Set()
+
+  cartItems.forEach((item) => {
+    if (invalidKeys.has(item.itemKey)) return
+
+    const existingItem = itemsByKey.get(item.itemKey)
+
+    if (!existingItem) {
+      itemsByKey.set(item.itemKey, item)
+      return
+    }
+
+    const quantity = existingItem.quantity + item.quantity
+
+    if (!Number.isSafeInteger(quantity)) {
+      itemsByKey.delete(item.itemKey)
+      invalidKeys.add(item.itemKey)
+      return
+    }
+
+    itemsByKey.set(item.itemKey, { ...existingItem, quantity })
+  })
+
+  return [...itemsByKey.values()]
+}
+
 export function reconcileCartItems(cartItems, products) {
-  const reconciledItems = cartItems
-    .map((item) => normalizeStoredItem(item, products))
-    .filter(Boolean)
+  if (!Array.isArray(cartItems) || !Array.isArray(products)) {
+    return []
+  }
 
-  const hasChanged =
-    reconciledItems.length !== cartItems.length ||
-    reconciledItems.some((item, index) => {
-      const currentItem = cartItems[index]
-
-      return (
-        item.itemKey !== currentItem.itemKey ||
-        item.productId !== currentItem.productId ||
-        item.saleType !== currentItem.saleType ||
-        item.weightGrams !== currentItem.weightGrams ||
-        Object.hasOwn(item, 'weightGrams') !==
-          Object.hasOwn(currentItem, 'weightGrams') ||
-        item.quantity !== currentItem.quantity ||
-        item.unitPriceCents !== currentItem.unitPriceCents
-      )
-    })
-
-  return hasChanged ? reconciledItems : cartItems
+  return consolidateCartItems(
+    cartItems.map((item) => normalizeStoredItem(item, products)).filter(Boolean),
+  )
 }
 
 export function readStoredCartItems(products) {
@@ -95,11 +145,7 @@ export function readStoredCartItems(products) {
       return []
     }
 
-    const hydratedItems = parsedValue
-      .map((entry) => normalizeStoredItem(entry, products))
-      .filter(Boolean)
-
-    return hydratedItems
+    return reconcileCartItems(parsedValue, products)
   } catch {
     return []
   }
@@ -114,6 +160,7 @@ export function saveCartItems(cartItems) {
     if (item.saleType === 'bulk') {
       return {
         productId: item.productId,
+        productSlug: item.productSlug,
         saleType: 'bulk',
         weightGrams: item.weightGrams,
         quantity: item.quantity,
@@ -122,6 +169,7 @@ export function saveCartItems(cartItems) {
 
     return {
       productId: item.productId,
+      productSlug: item.productSlug,
       saleType: 'unit',
       quantity: item.quantity,
     }
