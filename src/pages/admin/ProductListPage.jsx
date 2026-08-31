@@ -75,7 +75,7 @@ function ProductListPage() {
     lifecycleProductId,
     lifecycleError,
     lifecycleSuccess,
-    lifecycleStale,
+    lifecycleStaleProductIds,
     lifecycleConfirmationPending,
     changeProductLifecycle,
     inventoryProductId,
@@ -83,12 +83,13 @@ function ProductListPage() {
     isUpdatingInventory,
     inventoryError,
     inventorySuccess,
-    inventoryStale,
+    inventoryStaleProductId,
     inventoryConfirmationPending,
     openInventory,
     closeInventory,
     setInventoryQuantity,
     updateInventory,
+    refreshInventory,
   } = useAdminCatalogList()
   useEffect(() => {
     if (lifecycleSuccess) setToast({ type: 'success', message: lifecycleSuccess })
@@ -166,16 +167,6 @@ function ProductListPage() {
   return (
     <main className="admin-products-page">
       <AdminToast toast={toast} onClose={closeToast} />
-      {lifecycleStale && (
-        <p className="admin-form-error" role="alert">
-          Este produto foi alterado desde a última leitura. Clique em Atualizar antes de tentar novamente.
-        </p>
-      )}
-      {inventoryStale && (
-        <p className="admin-form-error" role="alert">
-          O estoque foi alterado desde que você abriu esta tela. Clique em Atualizar antes de tentar novamente.
-        </p>
-      )}
       <header className="admin-products-header">
         <div>
           <p className="admin-eyebrow">Administração Cloud</p>
@@ -266,11 +257,12 @@ function ProductListPage() {
         quantity={inventoryQuantity}
         isUpdating={isUpdatingInventory}
         error={inventoryError}
-        stale={inventoryStale}
+        stale={String(inventoryStaleProductId) === String(inventoryProductId)}
         confirmationPending={inventoryConfirmationPending}
         onQuantityChange={setInventoryQuantity}
         onSaveTracked={() => void updateInventory(inventoryProductId, 'tracked')}
         onDisableTracking={() => void updateInventory(inventoryProductId, 'untracked')}
+        onReload={() => void refreshInventory(inventoryProductId)}
         onClose={closeInventory}
       />
 
@@ -306,6 +298,9 @@ function ProductListPage() {
                     : 'Não controlado'
                   const lifecycleActions = getProductLifecycleActions(product.status)
                   const isLifecyclePending = lifecycleProductId === product.id
+                  const isLifecycleStale = lifecycleStaleProductIds.some(
+                    (productId) => String(productId) === String(product.id),
+                  )
                   return (
                     <tr key={product.id}>
                       <td>{product.id}</td><th scope="row">{product.name}</th>
@@ -338,7 +333,7 @@ function ProductListPage() {
                             <button
                               key={action}
                               type="button"
-                              disabled={lifecycleProductId !== null || lifecycleStale || lifecycleConfirmationPending || (action === 'publish' && product.pricePolicy.priceCents <= 0)}
+                              disabled={lifecycleProductId !== null || isLifecycleStale || lifecycleConfirmationPending || (action === 'publish' && product.pricePolicy.priceCents <= 0)}
                               onClick={() => {
                                 if (!window.confirm(LIFECYCLE_CONFIRMATIONS[action])) return
                                 void changeProductLifecycle(product.id, action)
@@ -347,6 +342,14 @@ function ProductListPage() {
                               {isLifecyclePending ? 'Processando...' : LIFECYCLE_LABELS[action]}
                             </button>
                           ))}
+                          {isLifecycleStale && (
+                            <div className="admin-form-error" role="alert">
+                              <p>Este produto foi alterado desde que você abriu a página.</p>
+                              <button className="admin-secondary-button" type="button" onClick={reload}>
+                                Atualizar dados
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </td>
                     </tr>

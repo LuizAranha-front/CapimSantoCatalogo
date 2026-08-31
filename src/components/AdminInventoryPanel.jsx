@@ -20,12 +20,17 @@ function AdminInventoryPanel({
   onQuantityChange,
   onSaveTracked,
   onDisableTracking,
+  onReload,
   onClose,
 }) {
   if (!entry) return null
   const { product, inventory } = entry
   const unitLabel = product.saleType === 'bulk' ? 'gramas' : 'unidades'
   const isBlocked = isUpdating || stale || confirmationPending
+  const remoteQuantity = inventory.trackingMode === 'tracked'
+    ? String(inventory.availableQuantity)
+    : ''
+  const isDirty = quantity !== remoteQuantity
 
   return (
     <section className="admin-inventory-panel" aria-labelledby="inventory-panel-title">
@@ -62,7 +67,22 @@ function AdminInventoryPanel({
         onChange={(event) => onQuantityChange(event.target.value)}
       />
 
-      {error && <p className="admin-form-error" role="alert">{getInventoryErrorMessage(error)}</p>}
+      {stale && (
+        <div className="admin-form-error" role="alert">
+          <p>O estoque foi alterado desde que você abriu esta tela.</p>
+          <button
+            className="admin-secondary-button"
+            type="button"
+            onClick={() => {
+              if (isDirty && !window.confirm('Recarregar o estoque descartará a quantidade digitada. Deseja continuar?')) return
+              onReload()
+            }}
+          >
+            Recarregar estoque
+          </button>
+        </div>
+      )}
+      {error && !stale && <p className="admin-form-error" role="alert">{getInventoryErrorMessage(error)}</p>}
       {confirmationPending && (
         <p className="admin-form-error" role="alert">
           A alteração pode ter sido salva, mas não foi confirmada. Atualize os dados.

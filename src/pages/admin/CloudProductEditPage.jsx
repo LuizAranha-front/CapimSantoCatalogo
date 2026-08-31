@@ -19,6 +19,8 @@ function CloudProductEditPage() {
   const [errors, setErrors] = useState({})
   const [toast, setToast] = useState(null)
   const closeToast = useCallback(() => setToast(null), [])
+  const isDirty = form !== null && initialForm !== null &&
+    JSON.stringify(form) !== JSON.stringify(initialForm)
   useEffect(() => {
     if (!state.entry || loadedVersion === state.entry.product.version) return
     const initial = createAdminProductEditForm(state.entry.product)
@@ -45,6 +47,10 @@ function CloudProductEditPage() {
     }
     await state.submit(result.patch)
   }
+  const handleReloadStale = () => {
+    if (isDirty && !window.confirm('Recarregar os dados descartará as alterações não salvas. Deseja continuar?')) return
+    void state.reload()
+  }
   useEffect(() => {
     if (!state.submitError) return
     setToast({
@@ -65,9 +71,9 @@ function CloudProductEditPage() {
     <form className="admin-product-form" onSubmit={handleSubmit} noValidate>
       {state.noChanges && <p role="status">Não existem alterações para salvar.</p>}
       {state.confirmationPending && <p className="admin-form-error" role="alert">A alteração pode ter sido salva, mas a confirmação falhou. Revalide os dados antes de tentar novamente.</p>}
-      {state.stale && <p className="admin-form-error" role="alert">Este produto foi alterado desde que você abriu a página. Recarregue os dados antes de tentar novamente.</p>}
+      {state.stale && <p className="admin-form-error" role="alert">Este produto foi alterado desde que você abriu a página.</p>}
       {state.submitError && !state.stale && <p className="admin-form-error" role="alert">Não foi possível salvar a alteração.</p>}
-      {state.stale && <button className="admin-secondary-button" type="button" onClick={state.reload}>Recarregar dados</button>}
+      {state.stale && <button className="admin-secondary-button" type="button" onClick={handleReloadStale}>Recarregar dados</button>}
       <fieldset className="admin-form-section" disabled={state.isSubmitting || state.confirmationPending || state.stale}><legend>Identificação</legend><div className="admin-form-grid">
         <label className="admin-form-field"><span>ID</span><input value={product.id} readOnly /></label>
         <label className="admin-form-field"><span>SKU</span><input value={product.sku} readOnly /></label>

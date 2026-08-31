@@ -77,9 +77,9 @@ test('estado inicial é loading fail-closed sem catálogo local', () => {
     isCategoryFormOpen: false, categoryName: '', isCreatingCategory: false,
     categoryMutationError: null, categorySuccess: null,
     lifecycleProductId: null, lifecycleError: null, lifecycleSuccess: null,
-    lifecycleStale: false, lifecycleConfirmationPending: false,
+    lifecycleStaleProductIds: [], lifecycleConfirmationPending: false,
     inventoryProductId: null, inventoryQuantity: '', isUpdatingInventory: false,
-    inventoryError: null, inventorySuccess: null, inventoryStale: false,
+    inventoryError: null, inventorySuccess: null, inventoryStaleProductId: null,
     inventoryConfirmationPending: false,
   })
 })
@@ -95,9 +95,9 @@ test('sucesso vazio representa zero produtos sem seeds', async () => {
     isCategoryFormOpen: false, categoryName: '', isCreatingCategory: false,
     categoryMutationError: null, categorySuccess: null,
     lifecycleProductId: null, lifecycleError: null, lifecycleSuccess: null,
-    lifecycleStale: false, lifecycleConfirmationPending: false,
+    lifecycleStaleProductIds: [], lifecycleConfirmationPending: false,
     inventoryProductId: null, inventoryQuantity: '', isUpdatingInventory: false,
-    inventoryError: null, inventorySuccess: null, inventoryStale: false,
+    inventoryError: null, inventorySuccess: null, inventoryStaleProductId: null,
     inventoryConfirmationPending: false,
   })
 })
@@ -416,6 +416,9 @@ test('painel inventory confirma desativação e não usa persistência local', a
   assert.match(source, /Desativar controle de estoque/)
   assert.match(source, /A quantidade atual deixará de ser persistida/)
   assert.match(source, /Atualizando estoque\.\.\./)
+  assert.match(source, /O estoque foi alterado desde que você abriu esta tela\./)
+  assert.match(source, /Recarregar estoque/)
+  assert.match(source, /isDirty && !window\.confirm/)
   assert.doesNotMatch(source, /localStorage|sessionStorage/)
 })
 
@@ -525,9 +528,32 @@ test('stale lifecycle não faz retry e exige reload', async () => {
   })
   await controller.reload()
   assert.equal(await controller.changeProductLifecycle(1, 'publish'), false)
-  assert.equal(controller.getState().lifecycleStale, true)
+  assert.deepEqual(controller.getState().lifecycleStaleProductIds, [1])
   assert.equal(await controller.changeProductLifecycle(1, 'publish'), false)
   assert.equal(calls, 1)
+})
+
+test('stale lifecycle não bloqueia outro produto', async () => {
+  let calls = 0
+  const otherEntry = lifecycleEntry('draft', 2)
+  otherEntry.product.id = 2
+  otherEntry.product.sku = 'CS-00002'
+  otherEntry.inventory.productId = 2
+  const controller = createController({
+    listCategories: async () => [category()],
+    listProducts: async () => [lifecycleEntry('draft', 2), otherEntry],
+    changeProductLifecycle: async (productId) => {
+      calls += 1
+      throw Object.assign(new Error('safe'), {
+        code: productId === 1 ? 'STALE_PRODUCT_VERSION' : 'ADMIN_CATALOG_BACKEND_ERROR',
+      })
+    },
+  })
+  await controller.reload()
+  assert.equal(await controller.changeProductLifecycle(1, 'publish'), false)
+  assert.equal(await controller.changeProductLifecycle(2, 'publish'), false)
+  assert.equal(calls, 2)
+  assert.deepEqual(controller.getState().lifecycleStaleProductIds, [1])
 })
 
 test('write lifecycle com refresh falho não repete mutation nem mostra sucesso', async () => {
@@ -698,8 +724,41 @@ test('inventory bloqueia duplo submit e stale não faz retry', async () => {
   assert.equal(calls, 1)
   pending.reject(Object.assign(new Error('safe'), { code: 'STALE_INVENTORY_VERSION' }))
   assert.equal(await first, false)
-  assert.equal(controller.getState().inventoryStale, true)
+  assert.equal(controller.getState().inventoryStaleProductId, 1)
+  assert.equal(controller.getState().inventoryProductId, 1)
+  assert.equal(controller.getState().inventoryQuantity, '10')
   assert.equal(await controller.updateInventory(1, 'tracked'), false)
+  assert.equal(calls, 1)
+})
+
+test('recarregar estoque substitui quantidade/version remotas e libera após refresh', async () => {
+  let reads = 0
+  let calls = 0
+  const before = inventoryEntry({ inventoryVersion: 1 })
+  const after = inventoryEntry({
+    productVersion: 99,
+    inventoryVersion: 2,
+    trackingMode: 'tracked',
+    availableQuantity: 25,
+  })
+  const controller = createController({
+    listCategories: async () => [category()],
+    listProducts: async () => (++reads === 1 ? [before] : [after]),
+    updateInventory: async () => {
+      calls += 1
+      throw Object.assign(new Error('safe'), { code: 'STALE_INVENTORY_VERSION' })
+    },
+  })
+  await controller.reload()
+  controller.openInventory(1)
+  controller.setInventoryQuantity('10')
+  assert.equal(await controller.updateInventory(1, 'tracked'), false)
+  assert.equal(controller.getState().inventoryQuantity, '10')
+  assert.equal(await controller.refreshInventory(1), true)
+  assert.equal(controller.getState().inventoryQuantity, '25')
+  assert.equal(controller.getState().productEntries[0].inventory.version, 2)
+  assert.equal(controller.getState().productEntries[0].product.version, 99)
+  assert.equal(controller.getState().inventoryStaleProductId, null)
   assert.equal(calls, 1)
 })
 

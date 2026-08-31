@@ -11,14 +11,14 @@ const INITIAL_STATE = Object.freeze({
   lifecycleProductId: null,
   lifecycleError: null,
   lifecycleSuccess: null,
-  lifecycleStale: false,
+  lifecycleStaleProductIds: [],
   lifecycleConfirmationPending: false,
   inventoryProductId: null,
   inventoryQuantity: '',
   isUpdatingInventory: false,
   inventoryError: null,
   inventorySuccess: null,
-  inventoryStale: false,
+  inventoryStaleProductId: null,
   inventoryConfirmationPending: false,
 })
 
@@ -81,7 +81,10 @@ export function createAdminCatalogListController(options = {}) {
     repositoryPromise ??= Promise.resolve().then(loadRepository)
     return repositoryPromise
   }
-  const reload = async () => {
+  const reload = async ({
+    inventoryRefreshProductId = null,
+    clearLifecycleStale = true,
+  } = {}) => {
     if (disposed) return false
     const currentRequestId = ++requestId
     publish({ ...state, categories: [], productEntries: [], isLoading: true, error: null })
@@ -146,6 +149,19 @@ export function createAdminCatalogListController(options = {}) {
         inventoryQuantity = trackingMode === 'tracked' ? String(availableQuantity) : ''
         pendingInventoryConfirmation = null
       }
+      const refreshedInventoryEntry = inventoryRefreshProductId === null
+        ? null
+        : productEntries.find(
+          ({ product }) => String(product.id) === String(inventoryRefreshProductId),
+        )
+      if (inventoryRefreshProductId !== null && !refreshedInventoryEntry) {
+        throw Object.assign(new Error('safe'), { code: 'MALFORMED_RESPONSE' })
+      }
+      if (refreshedInventoryEntry) {
+        inventoryQuantity = refreshedInventoryEntry.inventory.trackingMode === 'tracked'
+          ? String(refreshedInventoryEntry.inventory.availableQuantity)
+          : ''
+      }
       const confirmsCreatedCategory = pendingCategoryConfirmation
       if (confirmsCreatedCategory) pendingCategoryConfirmation = false
       publish({
@@ -164,13 +180,18 @@ export function createAdminCatalogListController(options = {}) {
         lifecycleProductId: null,
         lifecycleError: null,
         lifecycleSuccess,
-        lifecycleStale: false,
+        lifecycleStaleProductIds: clearLifecycleStale ? [] : state.lifecycleStaleProductIds,
         lifecycleConfirmationPending: false,
         inventoryQuantity,
         isUpdatingInventory: false,
-        inventoryError: null,
+        inventoryError: refreshedInventoryEntry
+          ? null
+          : state.inventoryStaleProductId ? state.inventoryError : null,
         inventorySuccess,
-        inventoryStale: false,
+        inventoryStaleProductId: refreshedInventoryEntry &&
+          String(state.inventoryStaleProductId) === String(inventoryRefreshProductId)
+          ? null
+          : state.inventoryStaleProductId,
         inventoryConfirmationPending: false,
       })
       return true
@@ -225,7 +246,7 @@ export function createAdminCatalogListController(options = {}) {
       const repository = await getRepository()
       await repository.createCategory(state.categoryName)
       pendingCategoryConfirmation = true
-      const refreshed = await reload()
+      const refreshed = await reload({ clearLifecycleStale: false })
       createInProgress = false
       if (!refreshed && !disposed) {
         publish({ ...state, isCreatingCategory: false })
@@ -246,7 +267,10 @@ export function createAdminCatalogListController(options = {}) {
   }
 
   const changeProductLifecycle = async (productId, action) => {
-    if (disposed || lifecycleInProgress || pendingLifecycleConfirmation || state.lifecycleStale) return false
+    if (
+      disposed || lifecycleInProgress || pendingLifecycleConfirmation ||
+      state.lifecycleStaleProductIds.some((id) => String(id) === String(productId))
+    ) return false
     const entry = state.productEntries.find(
       ({ product }) => String(product.id) === String(productId),
     )
@@ -271,7 +295,7 @@ export function createAdminCatalogListController(options = {}) {
         inventoryVersion: entry.inventory.version,
       }
       publish({ ...state, lifecycleConfirmationPending: true })
-      const refreshed = await reload()
+      const refreshed = await reload({ clearLifecycleStale: false })
       lifecycleInProgress = false
       if (!refreshed && !disposed) {
         publish({ ...state, lifecycleProductId: null, lifecycleConfirmationPending: true })
@@ -285,7 +309,9 @@ export function createAdminCatalogListController(options = {}) {
           lifecycleProductId: null,
           lifecycleError: error,
           lifecycleSuccess: null,
-          lifecycleStale: error?.code === 'STALE_PRODUCT_VERSION',
+          lifecycleStaleProductIds: error?.code === 'STALE_PRODUCT_VERSION'
+            ? [...new Set([...state.lifecycleStaleProductIds, entry.product.id])]
+            : state.lifecycleStaleProductIds,
         })
       }
       return false
@@ -294,7 +320,8 @@ export function createAdminCatalogListController(options = {}) {
 
   const updateInventory = async (productId, trackingMode = 'tracked') => {
     if (
-      disposed || inventoryInProgress || pendingInventoryConfirmation || state.inventoryStale
+      disposed || inventoryInProgress || pendingInventoryConfirmation ||
+      String(state.inventoryStaleProductId) === String(productId)
     ) return false
     const entry = state.productEntries.find(
       ({ product }) => String(product.id) === String(productId),
@@ -349,7 +376,7 @@ export function createAdminCatalogListController(options = {}) {
         availableQuantity,
       }
       publish({ ...state, inventoryConfirmationPending: true })
-      const refreshed = await reload()
+      const refreshed = await reload({ clearLifecycleStale: false })
       inventoryInProgress = false
       if (!refreshed && !disposed) {
         publish({
@@ -367,7 +394,9 @@ export function createAdminCatalogListController(options = {}) {
           isUpdatingInventory: false,
           inventoryError: error,
           inventorySuccess: null,
-          inventoryStale: error?.code === 'STALE_INVENTORY_VERSION',
+          inventoryStaleProductId: error?.code === 'STALE_INVENTORY_VERSION'
+            ? entry.product.id
+            : state.inventoryStaleProductId,
         })
       }
       return false
@@ -439,6 +468,13 @@ export function createAdminCatalogListController(options = {}) {
       })
     },
     updateInventory,
+    refreshInventory(productId) {
+      if (
+        inventoryInProgress || pendingInventoryConfirmation ||
+        String(state.inventoryProductId) !== String(productId)
+      ) return false
+      return reload({ inventoryRefreshProductId: productId, clearLifecycleStale: false })
+    },
     cancelPending() {
       requestId += 1
     },

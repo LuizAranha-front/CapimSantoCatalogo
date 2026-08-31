@@ -37,6 +37,10 @@ export function useAdminCatalogList(options) {
       (productId, trackingMode) => controller.updateInventory(productId, trackingMode),
       [controller],
     ),
+    refreshInventory: useCallback(
+      (productId) => controller.refreshInventory(productId),
+      [controller],
+    ),
   }
   return { ...state, ...actions }
 }
