@@ -8,6 +8,24 @@ const category = { id: 'chas-e-ervas', name: 'Chás e Ervas' }
 const input = { categoryId: category.id, name: 'Hibisco', pricePolicy: { priceCents: 100 } }
 const result = { product: { id: 1 }, inventory: { productId: 1 } }
 const entry = { product: { id: 1 }, inventory: { productId: 1 } }
+const editorialInput = {
+  name: 'Produto Sentinela',
+  slug: 'produto-sentinela',
+  categoryId: category.id,
+  saleType: 'bulk',
+  pricePolicy: { priceCents: 12345 },
+  isAvailable: true,
+  isFeatured: false,
+  imagePrimary: '/images/products/sentinel.webp',
+  shortDescription: 'Sentinela short',
+  description: 'Sentinela description',
+  usageSuggestion: 'Sentinela usage',
+  properties: ['Propriedade sentinela A', 'Propriedade sentinela B'],
+  cautions: ['Cuidado sentinela A'],
+  ingredients: ['Ingrediente sentinela A', 'Ingrediente sentinela B'],
+  glutenStatement: 'Declaração sentinela',
+  sortOrder: 987,
+}
 
 function controller(repository, navigate = () => {}) {
   return createAdminProductCreateController({ loadRepository: async () => repository, navigate })
@@ -40,6 +58,21 @@ test('submit válido chama uma vez, confirma refresh e navega', async () => {
     '/admin/products',
     { state: { adminFlash: { type: 'success', message: 'Produto criado com sucesso.' } } },
   ]])
+})
+
+test('controller entrega input editorial completo ao repository sem reconstruir', async () => {
+  const received = []
+  const value = controller({
+    listCategories: async () => [category],
+    listProducts: async () => [entry],
+    createProduct: async (productInput) => {
+      received.push(productInput)
+      return result
+    },
+  })
+  await value.reload()
+  assert.equal(await value.submit(editorialInput), true)
+  assert.deepEqual(received, [editorialInput])
 })
 
 test('duplo submit é bloqueado', async () => {
@@ -109,6 +142,30 @@ test('input mapeado não gera id/sku/status/inventory nem configs', () => {
   assert.equal(mapped.name, 'Hibisco')
   assert.equal(mapped.pricePolicy.priceCents, 14000)
   for (const field of ['id', 'sku', 'status', 'inventory', 'bulkConfig', 'unitConfig']) {
+    assert.equal(Object.hasOwn(mapped, field), false)
+  }
+})
+
+test('input mapper preserva todos os valores editoriais sentinela', () => {
+  const form = {
+    name: ' Produto Sentinela ', slug: 'produto-sentinela',
+    categoryId: category.id, saleType: 'bulk', priceCents: 12345,
+    sortOrder: '987', isAvailable: true, isFeatured: false,
+    imagePrimary: ' /images/products/sentinel.webp ',
+    shortDescription: ' Sentinela short ',
+    description: ' Sentinela description ',
+    usageSuggestion: ' Sentinela usage ',
+    properties: 'Propriedade sentinela A\nPropriedade sentinela B',
+    cautions: 'Cuidado sentinela A',
+    ingredients: 'Ingrediente sentinela A\nIngrediente sentinela B',
+    glutenStatement: ' Declaração sentinela ',
+  }
+  const { errors, input: mapped } = validateAndMapAdminProductCreateInput(form, [category])
+  assert.deepEqual(errors, {})
+  assert.deepEqual(mapped, editorialInput)
+  for (const field of [
+    'id', 'sku', 'status', 'inventory', 'version', 'createdAt', 'updatedAt',
+  ]) {
     assert.equal(Object.hasOwn(mapped, field), false)
   }
 })

@@ -210,6 +210,21 @@ function productInput(priceCents = 12345) {
   }
 }
 
+function editorialProductInput() {
+  return {
+    ...productInput(),
+    imagePrimary: '/images/products/sentinel.webp',
+    shortDescription: 'Sentinela short',
+    description: 'Sentinela description',
+    usageSuggestion: 'Sentinela usage',
+    properties: ['Propriedade sentinela A', 'Propriedade sentinela B'],
+    cautions: ['Cuidado sentinela A'],
+    ingredients: ['Ingrediente sentinela A', 'Ingrediente sentinela B'],
+    glutenStatement: 'Declaração sentinela',
+    sortOrder: 987,
+  }
+}
+
 function createdProductResponse(overrides = {}) {
   return {
     product: {
@@ -412,6 +427,43 @@ test('createProduct envia somente payload allowlisted e normaliza draft/untracke
       productId: 1, trackingMode: 'untracked', stockUnit: 'gram', version: 1,
     },
   })
+})
+
+test('createProduct envia valores editoriais sentinela intactos ao RPC', async () => {
+  const { client, calls } = createClient({
+    admin_create_product: { data: createdProductResponse(), error: null },
+  })
+  await new SupabaseAdminCatalogRepository(client).createProduct(editorialProductInput())
+  assert.deepEqual(calls[1], [
+    'rpc',
+    'admin_create_product',
+    {
+      payload: {
+        slug: 'hibisco',
+        name: 'Hibisco',
+        categoryId: 'chas-e-ervas',
+        isAvailable: true,
+        isFeatured: false,
+        saleType: 'bulk',
+        priceCents: 12345,
+        imagePrimary: '/images/products/sentinel.webp',
+        shortDescription: 'Sentinela short',
+        description: 'Sentinela description',
+        usageSuggestion: 'Sentinela usage',
+        properties: ['Propriedade sentinela A', 'Propriedade sentinela B'],
+        cautions: ['Cuidado sentinela A'],
+        ingredients: ['Ingrediente sentinela A', 'Ingrediente sentinela B'],
+        glutenStatement: 'Declaração sentinela',
+        sortOrder: 987,
+      },
+    },
+  ])
+  for (const forbidden of [
+    'id', 'sku', 'status', 'inventory', 'version', 'image_primary',
+    'short_description', 'usage_suggestion', 'gluten_statement', 'sort_order',
+  ]) {
+    assert.equal(Object.hasOwn(calls[1][2].payload, forbidden), false)
+  }
 })
 
 test('createProduct bloqueia cents fora de integer antes do RPC', async () => {
