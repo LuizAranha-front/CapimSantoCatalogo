@@ -44,13 +44,30 @@ function lifecycleEntry(status = 'draft', version = 2, inventoryVersion = 1) {
   return {
     product: {
       id: 1, name: 'Hibisco', categoryId: 'category-cloud', sortOrder: 10,
-      status, version, pricePolicy: { priceCents: 14000 },
+      status, version, sku: 'CS-00001', saleType: 'bulk',
+      pricePolicy: { priceCents: 14000 },
     },
     inventory: {
       productId: 1, trackingMode: 'untracked', stockUnit: 'gram',
       version: inventoryVersion,
     },
   }
+}
+
+function inventoryEntry({
+  status = 'active',
+  productVersion = 3,
+  inventoryVersion = 1,
+  trackingMode = 'untracked',
+  availableQuantity,
+  saleType = 'bulk',
+} = {}) {
+  const value = lifecycleEntry(status, productVersion, inventoryVersion)
+  value.product.saleType = saleType
+  value.inventory.stockUnit = saleType === 'bulk' ? 'gram' : 'unit'
+  value.inventory.trackingMode = trackingMode
+  if (trackingMode === 'tracked') value.inventory.availableQuantity = availableQuantity
+  return value
 }
 
 test('estado inicial é loading fail-closed sem catálogo local', () => {
@@ -61,6 +78,9 @@ test('estado inicial é loading fail-closed sem catálogo local', () => {
     categoryMutationError: null, categorySuccess: null,
     lifecycleProductId: null, lifecycleError: null, lifecycleSuccess: null,
     lifecycleStale: false, lifecycleConfirmationPending: false,
+    inventoryProductId: null, inventoryQuantity: '', isUpdatingInventory: false,
+    inventoryError: null, inventorySuccess: null, inventoryStale: false,
+    inventoryConfirmationPending: false,
   })
 })
 
@@ -76,6 +96,9 @@ test('sucesso vazio representa zero produtos sem seeds', async () => {
     categoryMutationError: null, categorySuccess: null,
     lifecycleProductId: null, lifecycleError: null, lifecycleSuccess: null,
     lifecycleStale: false, lifecycleConfirmationPending: false,
+    inventoryProductId: null, inventoryQuantity: '', isUpdatingInventory: false,
+    inventoryError: null, inventorySuccess: null, inventoryStale: false,
+    inventoryConfirmationPending: false,
   })
 })
 
@@ -351,7 +374,7 @@ test('rotas new e edit usam páginas Cloud e listagem não escreve produto', asy
   }
 })
 
-test('UI oferece create de categoria, edição e lifecycle sem inventory', async () => {
+test('UI oferece create, edição, lifecycle e estoque apenas para não arquivado', async () => {
   const source = await readFile(
     new URL('../../src/pages/admin/ProductListPage.jsx', import.meta.url),
     'utf8',
@@ -363,6 +386,8 @@ test('UI oferece create de categoria, edição e lifecycle sem inventory', async
   for (const action of ['Publicar', 'Inativar', 'Reativar', 'Arquivar']) {
     assert.match(source, new RegExp(action))
   }
+  assert.match(source, />\s*Estoque\s*<\/button>/)
+  assert.match(source, /product\.status !== 'archived'/)
   for (const action of [
     'Editar categoria', 'Excluir categoria',
     'Atualizar estoque', 'Controlar estoque',
@@ -379,6 +404,18 @@ test('ProductListPage consome flash transitório e limpa navigation state', asyn
   assert.match(source, /location\.state\?\.adminFlash/)
   assert.match(source, /<AdminToast toast=\{toast\}/)
   assert.match(source, /navigate\(location\.pathname, \{ replace: true, state: null \}\)/)
+  assert.doesNotMatch(source, /localStorage|sessionStorage/)
+})
+
+test('painel inventory confirma desativação e não usa persistência local', async () => {
+  const source = await readFile(
+    new URL('../../src/components/AdminInventoryPanel.jsx', import.meta.url),
+    'utf8',
+  )
+  assert.match(source, /window\.confirm\(/)
+  assert.match(source, /Desativar controle de estoque/)
+  assert.match(source, /A quantidade atual deixará de ser persistida/)
+  assert.match(source, /Atualizando estoque\.\.\./)
   assert.doesNotMatch(source, /localStorage|sessionStorage/)
 })
 
@@ -510,5 +547,184 @@ test('write lifecycle com refresh falho não repete mutation nem mostra sucesso'
   assert.equal(controller.getState().lifecycleConfirmationPending, true)
   assert.equal(controller.getState().lifecycleSuccess, null)
   assert.equal(await controller.changeProductLifecycle(1, 'publish'), false)
+  assert.equal(calls, 1)
+})
+
+test('inventory Cloud abre com unidade derivada e untracked exige quantidade inicial', async () => {
+  let calls = 0
+  const controller = createController({
+    listCategories: async () => [category()],
+    listProducts: async () => [inventoryEntry()],
+    updateInventory: async () => { calls += 1 },
+  })
+  await controller.reload()
+  assert.equal(controller.openInventory(1), true)
+  assert.equal(controller.getState().inventoryProductId, 1)
+  assert.equal(controller.getState().productEntries[0].inventory.stockUnit, 'gram')
+  assert.equal(await controller.updateInventory(1, 'tracked'), false)
+  assert.equal(controller.getState().inventoryError.code, 'INVALID_INVENTORY_QUANTITY')
+  assert.equal(calls, 0)
+})
+
+test('inventory usa inventory.version, aceita zero e preserva product.version', async () => {
+  const calls = []
+  let reads = 0
+  const before = inventoryEntry({ productVersion: 3, inventoryVersion: 7 })
+  const after = inventoryEntry({
+    productVersion: 3, inventoryVersion: 8, trackingMode: 'tracked', availableQuantity: 0,
+  })
+  const controller = createController({
+    listCategories: async () => [category()],
+    listProducts: async () => (++reads === 1 ? [before] : [after]),
+    updateInventory: async (...args) => {
+      calls.push(args)
+      return after.inventory
+    },
+  })
+  await controller.reload()
+  controller.openInventory(1)
+  controller.setInventoryQuantity('0')
+  assert.equal(await controller.updateInventory(1, 'tracked'), true)
+  assert.deepEqual(calls, [[1, 7, 'tracked', 0]])
+  assert.equal(controller.getState().productEntries[0].product.version, 3)
+  assert.equal(controller.getState().productEntries[0].inventory.version, 8)
+  assert.equal(controller.getState().inventorySuccess, 'Estoque atualizado com sucesso.')
+})
+
+test('inventory aceita quantidade positiva e rejeita negativo, fração e acima de int32', async () => {
+  let calls = 0
+  const controller = createController({
+    listCategories: async () => [category()],
+    listProducts: async () => [inventoryEntry()],
+    updateInventory: async () => { calls += 1 },
+  })
+  await controller.reload()
+  controller.openInventory(1)
+  for (const invalid of ['-1', '1.5', '2147483648']) {
+    controller.setInventoryQuantity(invalid)
+    assert.equal(await controller.updateInventory(1, 'tracked'), false)
+  }
+  controller.setInventoryQuantity('1250')
+  const pending = controller.updateInventory(1, 'tracked')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(calls, 1)
+  void pending
+})
+
+test('produto archived não abre estoque e controller rejeita mutation direta', async () => {
+  let calls = 0
+  const controller = createController({
+    listCategories: async () => [category()],
+    listProducts: async () => [inventoryEntry({ status: 'archived' })],
+    updateInventory: async () => { calls += 1 },
+  })
+  await controller.reload()
+  assert.equal(controller.openInventory(1), false)
+  assert.equal(await controller.updateInventory(1, 'tracked'), false)
+  assert.equal(controller.getState().inventoryError.code, 'ARCHIVED_INVENTORY_READ_ONLY')
+  assert.equal(calls, 0)
+})
+
+test('desativar controle envia untracked/null e refresh remove quantidade com version incrementada', async () => {
+  const calls = []
+  let reads = 0
+  const before = inventoryEntry({
+    inventoryVersion: 1, trackingMode: 'tracked', availableQuantity: 987,
+  })
+  const after = inventoryEntry({ inventoryVersion: 2, trackingMode: 'untracked' })
+  const controller = createController({
+    listCategories: async () => [category()],
+    listProducts: async () => (++reads === 1 ? [before] : [after]),
+    updateInventory: async (...args) => {
+      calls.push(args)
+      return after.inventory
+    },
+  })
+  await controller.reload()
+  controller.openInventory(1)
+  assert.equal(await controller.updateInventory(1, 'untracked'), true)
+  assert.deepEqual(calls, [[1, 1, 'untracked', null]])
+  const inventory = controller.getState().productEntries[0].inventory
+  assert.equal(inventory.version, 2)
+  assert.equal(inventory.trackingMode, 'untracked')
+  assert.equal(Object.hasOwn(inventory, 'availableQuantity'), false)
+})
+
+test('toast de inventory só é liberado depois do refresh remoto confirmado', async () => {
+  const categoriesRefresh = deferred()
+  const productsRefresh = deferred()
+  let categoryReads = 0
+  let productReads = 0
+  const before = inventoryEntry()
+  const after = inventoryEntry({
+    inventoryVersion: 2, trackingMode: 'tracked', availableQuantity: 15,
+  })
+  const controller = createController({
+    listCategories: () => (++categoryReads === 1
+      ? Promise.resolve([category()])
+      : categoriesRefresh.promise),
+    listProducts: () => (++productReads === 1
+      ? Promise.resolve([before])
+      : productsRefresh.promise),
+    updateInventory: async () => after.inventory,
+  })
+  await controller.reload()
+  controller.openInventory(1)
+  controller.setInventoryQuantity('15')
+  const mutation = controller.updateInventory(1, 'tracked')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(controller.getState().inventorySuccess, null)
+  assert.equal(controller.getState().inventoryConfirmationPending, true)
+  categoriesRefresh.resolve([category()])
+  productsRefresh.resolve([after])
+  assert.equal(await mutation, true)
+  assert.equal(controller.getState().inventorySuccess, 'Estoque atualizado com sucesso.')
+})
+
+test('inventory bloqueia duplo submit e stale não faz retry', async () => {
+  const pending = deferred()
+  let calls = 0
+  const controller = createController({
+    listCategories: async () => [category()],
+    listProducts: async () => [inventoryEntry()],
+    updateInventory: () => { calls += 1; return pending.promise },
+  })
+  await controller.reload()
+  controller.openInventory(1)
+  controller.setInventoryQuantity('10')
+  const first = controller.updateInventory(1, 'tracked')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(await controller.updateInventory(1, 'tracked'), false)
+  assert.equal(calls, 1)
+  pending.reject(Object.assign(new Error('safe'), { code: 'STALE_INVENTORY_VERSION' }))
+  assert.equal(await first, false)
+  assert.equal(controller.getState().inventoryStale, true)
+  assert.equal(await controller.updateInventory(1, 'tracked'), false)
+  assert.equal(calls, 1)
+})
+
+test('write inventory com refresh falho não repete mutation nem mostra sucesso', async () => {
+  let categoryReads = 0
+  let calls = 0
+  const before = inventoryEntry()
+  const result = inventoryEntry({
+    inventoryVersion: 2, trackingMode: 'tracked', availableQuantity: 10,
+  }).inventory
+  const controller = createController({
+    listCategories: async () => {
+      categoryReads += 1
+      if (categoryReads > 1) throw new Error('safe')
+      return [category()]
+    },
+    listProducts: async () => [before],
+    updateInventory: async () => { calls += 1; return result },
+  })
+  await controller.reload()
+  controller.openInventory(1)
+  controller.setInventoryQuantity('10')
+  assert.equal(await controller.updateInventory(1, 'tracked'), false)
+  assert.equal(controller.getState().inventoryConfirmationPending, true)
+  assert.equal(controller.getState().inventorySuccess, null)
+  assert.equal(await controller.updateInventory(1, 'tracked'), false)
   assert.equal(calls, 1)
 })

@@ -4,6 +4,7 @@ import {
   AdminCatalogMappingError,
   mapAdminCategories,
   mapAdminProducts,
+  mapUpdatedAdminInventory,
 } from '../../src/domain/adminCatalogMapper.js'
 
 const timestamp = '2026-08-30T14:00:00+00:00'
@@ -174,4 +175,31 @@ test('produto rejeita float em cents e inventory rejeita quantidade negativa', (
     })]),
     AdminCatalogMappingError,
   )
+})
+
+test('retorno de update inventory normaliza tracked zero e untracked sem quantidade', () => {
+  const tracked = mapUpdatedAdminInventory({
+    productId: 1, trackingMode: 'tracked', availableQuantity: 0,
+    stockUnit: 'gram', version: 2, ignored: 'value',
+  })
+  assert.deepEqual(tracked, {
+    productId: 1, trackingMode: 'tracked', availableQuantity: 0,
+    stockUnit: 'gram', version: 2,
+  })
+  const untracked = mapUpdatedAdminInventory({
+    productId: 1, trackingMode: 'untracked', availableQuantity: null,
+    stockUnit: 'unit', version: 3,
+  })
+  assert.equal(Object.hasOwn(untracked, 'availableQuantity'), false)
+})
+
+test('retorno de update inventory falha fechado para combinação ou unidade inválida', () => {
+  for (const value of [
+    { productId: 1, trackingMode: 'tracked', availableQuantity: -1, stockUnit: 'gram', version: 2 },
+    { productId: 1, trackingMode: 'tracked', availableQuantity: 2147483648, stockUnit: 'gram', version: 2 },
+    { productId: 1, trackingMode: 'untracked', availableQuantity: 0, stockUnit: 'gram', version: 2 },
+    { productId: 1, trackingMode: 'tracked', availableQuantity: 0, stockUnit: 'box', version: 2 },
+  ]) {
+    assert.throws(() => mapUpdatedAdminInventory(value), AdminCatalogMappingError)
+  }
 })

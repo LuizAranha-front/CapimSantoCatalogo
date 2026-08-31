@@ -4,8 +4,13 @@ import {
   mapAdminProducts,
   mapCreatedAdminCategory,
   mapCreatedAdminProduct,
+  mapUpdatedAdminInventory,
   mapUpdatedAdminProduct,
 } from '../domain/adminCatalogMapper.js'
+import {
+  AdminInventoryInputError,
+  validateInventoryUpdateInput,
+} from '../domain/adminInventoryInput.js'
 
 const POSTGRES_INTEGER_MAX = 2147483647
 const LIFECYCLE_ACTIONS = new Set(['publish', 'deactivate', 'reactivate', 'archive'])
@@ -75,6 +80,10 @@ export class AdminCatalogRepositoryError extends Error {
 
 function normalizeError(error, operation) {
   if (error instanceof AdminCatalogRepositoryError) return error
+
+  if (error instanceof AdminInventoryInputError) {
+    return new AdminCatalogRepositoryError(error.code, error.message)
+  }
 
   if (error instanceof AdminCatalogMappingError) {
     return new AdminCatalogRepositoryError(
@@ -153,11 +162,31 @@ function normalizeError(error, operation) {
       { code: backendCode, status },
     )
   }
+  if (backendCode === '40001' && error?.message === 'STALE_INVENTORY_VERSION') {
+    return new AdminCatalogRepositoryError(
+      'STALE_INVENTORY_VERSION',
+      'O estoque foi alterado desde a última leitura.',
+      { code: backendCode, status },
+    )
+  }
+  if (backendCode === '23503' && error?.message === 'PRODUCT_NOT_FOUND') {
+    return new AdminCatalogRepositoryError(
+      'PRODUCT_NOT_FOUND',
+      'O produto informado não foi encontrado.',
+      { code: backendCode, status },
+    )
+  }
   if (backendCode === '23503') {
     return new AdminCatalogRepositoryError('CATEGORY_NOT_FOUND', 'Selecione uma categoria válida.', { code: backendCode, status })
   }
   if (backendCode === '23514') {
-    return new AdminCatalogRepositoryError('INVALID_PRODUCT_DATA', 'Revise os dados informados para o produto.', { code: backendCode, status })
+    return new AdminCatalogRepositoryError(
+      operation === 'inventory' ? 'INVALID_INVENTORY_DATA' : 'INVALID_PRODUCT_DATA',
+      operation === 'inventory'
+        ? 'Revise o modo de controle e a quantidade do estoque.'
+        : 'Revise os dados informados para o produto.',
+      { code: backendCode, status },
+    )
   }
 
   return new AdminCatalogRepositoryError(
@@ -254,6 +283,33 @@ export class SupabaseAdminCatalogRepository {
       return mapUpdatedAdminProduct(result?.data)
     } catch (error) {
       throw normalizeError(error, 'product')
+    }
+  }
+
+  async updateInventory(productId, expectedVersion, trackingMode, availableQuantity) {
+    try {
+      if ((!Number.isSafeInteger(productId) && typeof productId !== 'string') ||
+          !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+        throw new AdminCatalogRepositoryError(
+          'INVALID_INVENTORY_INPUT',
+          'Revise os dados do estoque.',
+        )
+      }
+      const input = validateInventoryUpdateInput(trackingMode, availableQuantity)
+      const result = await this.client.schema('api').rpc('admin_update_inventory', {
+        product_id: productId,
+        expected_version: expectedVersion,
+        tracking_mode: input.trackingMode,
+        available_quantity: input.availableQuantity,
+      })
+      if (result?.error) throw result.error
+      const inventory = mapUpdatedAdminInventory(result?.data)
+      if (String(inventory.productId) !== String(productId)) {
+        throw new AdminCatalogMappingError('inventory.productId')
+      }
+      return inventory
+    } catch (error) {
+      throw normalizeError(error, 'inventory')
     }
   }
 }

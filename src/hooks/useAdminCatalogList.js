@@ -27,6 +27,16 @@ export function useAdminCatalogList(options) {
       (productId, action) => controller.changeProductLifecycle(productId, action),
       [controller],
     ),
+    openInventory: useCallback((productId) => controller.openInventory(productId), [controller]),
+    closeInventory: useCallback(() => controller.closeInventory(), [controller]),
+    setInventoryQuantity: useCallback(
+      (quantity) => controller.setInventoryQuantity(quantity),
+      [controller],
+    ),
+    updateInventory: useCallback(
+      (productId, trackingMode) => controller.updateInventory(productId, trackingMode),
+      [controller],
+    ),
   }
   return { ...state, ...actions }
 }

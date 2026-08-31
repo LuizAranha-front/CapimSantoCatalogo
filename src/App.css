@@ -1359,6 +1359,42 @@
   font-weight: 900;
 }
 
+.admin-inventory-panel {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 24px;
+  padding: 22px;
+  border: 1px solid #cddbc8;
+  border-radius: 14px;
+  background: #fffdf8;
+}
+
+.admin-inventory-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.admin-inventory-heading h2,
+.admin-inventory-heading p {
+  margin: 0;
+}
+
+.admin-inventory-panel label {
+  color: #2e4d2c;
+  font-weight: 700;
+}
+
+.admin-inventory-panel input {
+  width: min(100%, 320px);
+  min-height: 44px;
+  border: 1px solid #bdceba;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font: inherit;
+}
+
 .admin-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

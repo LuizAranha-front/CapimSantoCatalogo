@@ -1,6 +1,7 @@
 const PRODUCT_STATUSES = new Set(['draft', 'active', 'inactive', 'archived'])
 const SALE_TYPES = new Set(['bulk', 'unit'])
 const TRACKING_MODES = new Set(['tracked', 'untracked'])
+const POSTGRES_INTEGER_MAX = 2147483647
 
 export class AdminCatalogMappingError extends Error {
   constructor(path) {
@@ -160,6 +161,7 @@ function mapInventory(value, product, path) {
       `${path}.availableQuantity`,
       0,
     )
+    if (mapped.availableQuantity > POSTGRES_INTEGER_MAX) invalid(`${path}.availableQuantity`)
   }
 
   return mapped
@@ -263,6 +265,31 @@ export function mapUpdatedAdminProduct(value) {
     invalid('result.inventory.availableQuantity')
   }
   return { product, inventory }
+}
+
+export function mapUpdatedAdminInventory(value) {
+  const inventory = requireObject(value, 'inventory')
+  const trackingMode = inventory.trackingMode
+  if (!TRACKING_MODES.has(trackingMode)) invalid('inventory.trackingMode')
+  const stockUnit = requireString(inventory.stockUnit, 'inventory.stockUnit')
+  if (stockUnit !== 'gram' && stockUnit !== 'unit') invalid('inventory.stockUnit')
+  const mapped = {
+    productId: requireId(inventory.productId, 'inventory.productId'),
+    trackingMode,
+    stockUnit,
+    version: requireInteger(inventory.version, 'inventory.version', 1),
+  }
+  if (trackingMode === 'tracked') {
+    mapped.availableQuantity = requireInteger(
+      inventory.availableQuantity,
+      'inventory.availableQuantity',
+      0,
+    )
+    if (mapped.availableQuantity > POSTGRES_INTEGER_MAX) invalid('inventory.availableQuantity')
+  } else if (inventory.availableQuantity !== null) {
+    invalid('inventory.availableQuantity')
+  }
+  return mapped
 }
 
 export function mapAdminProducts(value) {

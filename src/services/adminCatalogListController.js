@@ -13,6 +13,13 @@ const INITIAL_STATE = Object.freeze({
   lifecycleSuccess: null,
   lifecycleStale: false,
   lifecycleConfirmationPending: false,
+  inventoryProductId: null,
+  inventoryQuantity: '',
+  isUpdatingInventory: false,
+  inventoryError: null,
+  inventorySuccess: null,
+  inventoryStale: false,
+  inventoryConfirmationPending: false,
 })
 
 import {
@@ -20,6 +27,7 @@ import {
   PRODUCT_LIFECYCLE_TARGET_STATUS,
   PRODUCT_LIFECYCLE_SUCCESS,
 } from '../domain/adminProductLifecycle.js'
+import { parseInventoryQuantity } from '../domain/adminInventoryInput.js'
 
 async function loadDefaultRepository() {
   const { createSupabaseAdminCatalogRepository } = await import(
@@ -60,6 +68,8 @@ export function createAdminCatalogListController(options = {}) {
   let pendingCategoryConfirmation = false
   let lifecycleInProgress = false
   let pendingLifecycleConfirmation = null
+  let inventoryInProgress = false
+  let pendingInventoryConfirmation = null
   const listeners = new Set()
 
   const publish = (nextState) => {
@@ -100,6 +110,42 @@ export function createAdminCatalogListController(options = {}) {
         lifecycleSuccess = PRODUCT_LIFECYCLE_SUCCESS[action]
         pendingLifecycleConfirmation = null
       }
+      let inventorySuccess = state.inventorySuccess
+      let inventoryQuantity = state.inventoryQuantity
+      if (pendingInventoryConfirmation) {
+        const {
+          result,
+          productId,
+          productVersion,
+          previousInventoryVersion,
+          trackingMode,
+          availableQuantity,
+        } = pendingInventoryConfirmation
+        const confirmedEntry = productEntries.find(
+          ({ product }) => String(product.id) === String(productId),
+        )
+        const confirmedInventory = confirmedEntry?.inventory
+        const quantityMatches = trackingMode === 'tracked'
+          ? confirmedInventory?.availableQuantity === availableQuantity &&
+            result.availableQuantity === availableQuantity
+          : confirmedInventory &&
+            !Object.hasOwn(confirmedInventory, 'availableQuantity') &&
+            !Object.hasOwn(result, 'availableQuantity')
+        if (!confirmedEntry ||
+            confirmedEntry.product.version !== productVersion ||
+            confirmedInventory.productId !== result.productId ||
+            confirmedInventory.trackingMode !== trackingMode ||
+            confirmedInventory.trackingMode !== result.trackingMode ||
+            confirmedInventory.version !== previousInventoryVersion + 1 ||
+            confirmedInventory.version !== result.version ||
+            confirmedInventory.stockUnit !== result.stockUnit ||
+            !quantityMatches) {
+          throw Object.assign(new Error('safe'), { code: 'MALFORMED_RESPONSE' })
+        }
+        inventorySuccess = 'Estoque atualizado com sucesso.'
+        inventoryQuantity = trackingMode === 'tracked' ? String(availableQuantity) : ''
+        pendingInventoryConfirmation = null
+      }
       const confirmsCreatedCategory = pendingCategoryConfirmation
       if (confirmsCreatedCategory) pendingCategoryConfirmation = false
       publish({
@@ -120,6 +166,12 @@ export function createAdminCatalogListController(options = {}) {
         lifecycleSuccess,
         lifecycleStale: false,
         lifecycleConfirmationPending: false,
+        inventoryQuantity,
+        isUpdatingInventory: false,
+        inventoryError: null,
+        inventorySuccess,
+        inventoryStale: false,
+        inventoryConfirmationPending: false,
       })
       return true
     } catch (error) {
@@ -240,6 +292,88 @@ export function createAdminCatalogListController(options = {}) {
     }
   }
 
+  const updateInventory = async (productId, trackingMode = 'tracked') => {
+    if (
+      disposed || inventoryInProgress || pendingInventoryConfirmation || state.inventoryStale
+    ) return false
+    const entry = state.productEntries.find(
+      ({ product }) => String(product.id) === String(productId),
+    )
+    if (!entry || entry.product.status === 'archived' || state.inventoryProductId !== entry.product.id) {
+      if (entry?.product.status === 'archived') {
+        publish({
+          ...state,
+          inventoryError: {
+            code: 'ARCHIVED_INVENTORY_READ_ONLY',
+            message: 'O estoque de produtos arquivados está disponível apenas para leitura.',
+          },
+          inventorySuccess: null,
+        })
+      }
+      return false
+    }
+
+    let availableQuantity = null
+    try {
+      if (trackingMode === 'tracked') {
+        availableQuantity = parseInventoryQuantity(state.inventoryQuantity)
+      } else if (trackingMode !== 'untracked') {
+        throw Object.assign(new Error('safe'), { code: 'INVALID_TRACKING_MODE' })
+      }
+    } catch (error) {
+      publish({ ...state, inventoryError: error, inventorySuccess: null })
+      return false
+    }
+
+    inventoryInProgress = true
+    publish({
+      ...state,
+      isUpdatingInventory: true,
+      inventoryError: null,
+      inventorySuccess: null,
+    })
+    try {
+      const repository = await getRepository()
+      const result = await repository.updateInventory(
+        entry.product.id,
+        entry.inventory.version,
+        trackingMode,
+        availableQuantity,
+      )
+      pendingInventoryConfirmation = {
+        result,
+        productId: entry.product.id,
+        productVersion: entry.product.version,
+        previousInventoryVersion: entry.inventory.version,
+        trackingMode,
+        availableQuantity,
+      }
+      publish({ ...state, inventoryConfirmationPending: true })
+      const refreshed = await reload()
+      inventoryInProgress = false
+      if (!refreshed && !disposed) {
+        publish({
+          ...state,
+          isUpdatingInventory: false,
+          inventoryConfirmationPending: true,
+        })
+      }
+      return refreshed
+    } catch (error) {
+      inventoryInProgress = false
+      if (!disposed) {
+        publish({
+          ...state,
+          isUpdatingInventory: false,
+          inventoryError: error,
+          inventorySuccess: null,
+          inventoryStale: error?.code === 'STALE_INVENTORY_VERSION',
+        })
+      }
+      return false
+    }
+  }
+
   return {
     getState: () => state,
     subscribe(listener) {
@@ -268,6 +402,43 @@ export function createAdminCatalogListController(options = {}) {
     },
     createCategory,
     changeProductLifecycle,
+    openInventory(productId) {
+      if (inventoryInProgress || pendingInventoryConfirmation) return false
+      const entry = state.productEntries.find(
+        ({ product }) => String(product.id) === String(productId),
+      )
+      if (!entry || entry.product.status === 'archived') return false
+      publish({
+        ...state,
+        inventoryProductId: entry.product.id,
+        inventoryQuantity: entry.inventory.trackingMode === 'tracked'
+          ? String(entry.inventory.availableQuantity)
+          : '',
+        inventoryError: null,
+        inventorySuccess: null,
+      })
+      return true
+    },
+    closeInventory() {
+      if (inventoryInProgress || pendingInventoryConfirmation) return
+      publish({
+        ...state,
+        inventoryProductId: null,
+        inventoryQuantity: '',
+        inventoryError: null,
+        inventorySuccess: null,
+      })
+    },
+    setInventoryQuantity(inventoryQuantity) {
+      if (inventoryInProgress || pendingInventoryConfirmation) return
+      publish({
+        ...state,
+        inventoryQuantity,
+        inventoryError: null,
+        inventorySuccess: null,
+      })
+    },
+    updateInventory,
     cancelPending() {
       requestId += 1
     },

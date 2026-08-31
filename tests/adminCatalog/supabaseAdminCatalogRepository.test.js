@@ -108,7 +108,7 @@ test('resposta malformada é normalizada e não vira []', async () => {
 test('contrato expõe reads, creates, update e lifecycle autorizados', () => {
   assert.deepEqual(
     ADMIN_CATALOG_REPOSITORY_METHODS,
-    ['listCategories', 'listProducts', 'createCategory', 'createProduct', 'updateProduct', 'changeProductLifecycle'],
+    ['listCategories', 'listProducts', 'createCategory', 'createProduct', 'updateProduct', 'changeProductLifecycle', 'updateInventory'],
   )
   const { client } = createClient({})
   const repository = new SupabaseAdminCatalogRepository(client)
@@ -116,6 +116,7 @@ test('contrato expõe reads, creates, update e lifecycle autorizados', () => {
   assert.equal(typeof repository.createProduct, 'function')
   assert.equal(typeof repository.updateProduct, 'function')
   assert.equal(typeof repository.changeProductLifecycle, 'function')
+  assert.equal(typeof repository.updateInventory, 'function')
   for (const method of ['updateCategory', 'deleteCategory', 'deleteProduct']) {
     assert.equal(typeof repository[method], 'undefined')
   }
@@ -454,6 +455,128 @@ test('createProduct normaliza erros backend relevantes', async () => {
       (error) => error.code === expected,
     )
   }
+})
+
+function inventoryResponse(overrides = {}) {
+  return {
+    productId: 1,
+    trackingMode: 'tracked',
+    availableQuantity: 0,
+    stockUnit: 'gram',
+    version: 2,
+    ...overrides,
+  }
+}
+
+test('updateInventory chama RPC exato e usa inventory.version com zero e positivo', async () => {
+  for (const availableQuantity of [0, 2500]) {
+    const { client, calls } = createClient({
+      admin_update_inventory: {
+        data: inventoryResponse({ availableQuantity }), error: null,
+      },
+    })
+    const result = await new SupabaseAdminCatalogRepository(client)
+      .updateInventory(1, 1, 'tracked', availableQuantity)
+    assert.deepEqual(calls, [
+      ['schema', 'api'],
+      ['rpc', 'admin_update_inventory', {
+        product_id: 1,
+        expected_version: 1,
+        tracking_mode: 'tracked',
+        available_quantity: availableQuantity,
+      }],
+    ])
+    assert.deepEqual(result, inventoryResponse({ availableQuantity }))
+  }
+})
+
+test('updateInventory envia untracked/null e normaliza retorno sem quantidade', async () => {
+  const response = inventoryResponse({
+    trackingMode: 'untracked', availableQuantity: null, version: 3,
+  })
+  const { client, calls } = createClient({
+    admin_update_inventory: { data: response, error: null },
+  })
+  const result = await new SupabaseAdminCatalogRepository(client)
+    .updateInventory(1, 2, 'untracked', null)
+  assert.deepEqual(calls.at(-1), ['rpc', 'admin_update_inventory', {
+    product_id: 1,
+    expected_version: 2,
+    tracking_mode: 'untracked',
+    available_quantity: null,
+  }])
+  assert.equal(Object.hasOwn(result, 'availableQuantity'), false)
+  assert.equal(result.version, 3)
+})
+
+test('updateInventory bloqueia combinações inválidas antes do RPC', async () => {
+  const { client, calls } = createClient({})
+  const repository = new SupabaseAdminCatalogRepository(client)
+  for (const args of [
+    [1, 1, 'untracked', 0],
+    [1, 1, 'tracked', -1],
+    [1, 1, 'tracked', 1.5],
+    [1, 1, 'tracked', 2147483648],
+    [1, 1, 'unknown', null],
+    [1, 0, 'tracked', 0],
+  ]) {
+    await assert.rejects(
+      repository.updateInventory(...args),
+      (error) => ['INVALID_INVENTORY_QUANTITY', 'INVALID_TRACKING_MODE', 'INVALID_INVENTORY_INPUT'].includes(error.code),
+    )
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('updateInventory normaliza stale, produto ausente e constraint', async () => {
+  const cases = [
+    ['40001', 'STALE_INVENTORY_VERSION', 'STALE_INVENTORY_VERSION'],
+    ['23503', 'PRODUCT_NOT_FOUND', 'PRODUCT_NOT_FOUND'],
+    ['23514', 'inventory constraint detail', 'INVALID_INVENTORY_DATA'],
+  ]
+  for (const [code, message, expected] of cases) {
+    const { client } = createClient({
+      admin_update_inventory: { data: null, error: { code, message, details: 'secret' } },
+    })
+    await assert.rejects(
+      new SupabaseAdminCatalogRepository(client).updateInventory(1, 1, 'tracked', 0),
+      (error) => error.code === expected && !JSON.stringify(error).includes('secret'),
+    )
+  }
+})
+
+test('updateInventory rejeita malformed e preserva auth/transport', async () => {
+  for (const data of [
+    null,
+    inventoryResponse({ productId: 2 }),
+    inventoryResponse({ trackingMode: 'tracked', availableQuantity: null }),
+    inventoryResponse({ trackingMode: 'untracked', availableQuantity: 10 }),
+    inventoryResponse({ stockUnit: 'box' }),
+    inventoryResponse({ availableQuantity: 2147483648 }),
+  ]) {
+    const { client } = createClient({ admin_update_inventory: { data, error: null } })
+    await assert.rejects(
+      new SupabaseAdminCatalogRepository(client).updateInventory(1, 1, 'tracked', 0),
+      (error) => error.code === 'MALFORMED_RESPONSE',
+    )
+  }
+
+  const { client } = createClient({
+    admin_update_inventory: {
+      data: null, error: { code: '42501', message: 'ACTIVE_ADMIN_REQUIRED' },
+    },
+  })
+  await assert.rejects(
+    new SupabaseAdminCatalogRepository(client).updateInventory(1, 1, 'tracked', 0),
+    (error) => error.code === 'ACTIVE_ADMIN_REQUIRED',
+  )
+  const transportRepository = new SupabaseAdminCatalogRepository({
+    schema() { return { rpc: async () => { throw new TypeError('network secret') } } },
+  })
+  await assert.rejects(
+    transportRepository.updateInventory(1, 1, 'tracked', 0),
+    (error) => error.code === 'ADMIN_CATALOG_TRANSPORT_ERROR',
+  )
 })
 
 test('factory usa client existente por caminho lazy e continua injetável', async () => {

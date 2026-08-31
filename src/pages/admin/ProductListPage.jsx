@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import AdminToast from '../../components/AdminToast'
+import AdminInventoryPanel from '../../components/AdminInventoryPanel'
 import { getProductLifecycleActions } from '../../domain/adminProductLifecycle'
 import { sortProductsByDisplayOrder } from '../../domain/productCatalog'
 import { useAdminCatalogList } from '../../hooks/useAdminCatalogList'
@@ -77,6 +78,17 @@ function ProductListPage() {
     lifecycleStale,
     lifecycleConfirmationPending,
     changeProductLifecycle,
+    inventoryProductId,
+    inventoryQuantity,
+    isUpdatingInventory,
+    inventoryError,
+    inventorySuccess,
+    inventoryStale,
+    inventoryConfirmationPending,
+    openInventory,
+    closeInventory,
+    setInventoryQuantity,
+    updateInventory,
   } = useAdminCatalogList()
   useEffect(() => {
     if (lifecycleSuccess) setToast({ type: 'success', message: lifecycleSuccess })
@@ -93,6 +105,21 @@ function ProductListPage() {
       message: messages[lifecycleError.code] ?? 'Não foi possível alterar o status do produto.',
     })
   }, [lifecycleError])
+  useEffect(() => {
+    if (inventorySuccess) setToast({ type: 'success', message: inventorySuccess })
+  }, [inventorySuccess])
+  useEffect(() => {
+    if (!inventoryError || inventoryError.code === 'INVALID_INVENTORY_QUANTITY') return
+    const messages = {
+      STALE_INVENTORY_VERSION: 'O estoque foi alterado desde que você abriu esta tela. Atualize os dados antes de tentar novamente.',
+      PRODUCT_NOT_FOUND: 'O produto informado não foi encontrado.',
+      INVALID_INVENTORY_DATA: 'Revise o modo de controle e a quantidade do estoque.',
+    }
+    setToast({
+      type: 'error',
+      message: messages[inventoryError.code] ?? 'Não foi possível atualizar o estoque.',
+    })
+  }, [inventoryError])
   const categoryNames = useMemo(
     () => new Map(categories.map((category) => [category.id, category.name])),
     [categories],
@@ -104,6 +131,12 @@ function ProductListPage() {
   const products = useMemo(
     () => sortProductsByDisplayOrder(productEntries.map(({ product }) => product)),
     [productEntries],
+  )
+  const inventoryEntry = useMemo(
+    () => productEntries.find(
+      ({ product }) => String(product.id) === String(inventoryProductId),
+    ) ?? null,
+    [inventoryProductId, productEntries],
   )
 
   if (isLoading) {
@@ -120,8 +153,8 @@ function ProductListPage() {
     return (
       <main className="admin-products-page">
         <section className="empty-state" role="alert">
-          <h1>{lifecycleConfirmationPending ? 'A alteração pode ter sido salva, mas não foi confirmada.' : 'Não foi possível carregar os produtos'}</h1>
-          <p>{lifecycleConfirmationPending ? 'Atualize os dados antes de tentar outra ação.' : getAdminCatalogErrorMessage(error)}</p>
+          <h1>{lifecycleConfirmationPending || inventoryConfirmationPending ? 'A alteração pode ter sido salva, mas não foi confirmada.' : 'Não foi possível carregar os produtos'}</h1>
+          <p>{lifecycleConfirmationPending || inventoryConfirmationPending ? 'Atualize os dados antes de tentar outra ação.' : getAdminCatalogErrorMessage(error)}</p>
           <button className="admin-primary-button" type="button" onClick={reload}>
             Atualizar
           </button>
@@ -136,6 +169,11 @@ function ProductListPage() {
       {lifecycleStale && (
         <p className="admin-form-error" role="alert">
           Este produto foi alterado desde a última leitura. Clique em Atualizar antes de tentar novamente.
+        </p>
+      )}
+      {inventoryStale && (
+        <p className="admin-form-error" role="alert">
+          O estoque foi alterado desde que você abriu esta tela. Clique em Atualizar antes de tentar novamente.
         </p>
       )}
       <header className="admin-products-header">
@@ -223,6 +261,19 @@ function ProductListPage() {
         )}
       </section>
 
+      <AdminInventoryPanel
+        entry={inventoryEntry}
+        quantity={inventoryQuantity}
+        isUpdating={isUpdatingInventory}
+        error={inventoryError}
+        stale={inventoryStale}
+        confirmationPending={inventoryConfirmationPending}
+        onQuantityChange={setInventoryQuantity}
+        onSaveTracked={() => void updateInventory(inventoryProductId, 'tracked')}
+        onDisableTracking={() => void updateInventory(inventoryProductId, 'untracked')}
+        onClose={closeInventory}
+      />
+
       {products.length === 0 ? (
         <section className="empty-state" role="status">
           <h2>Nenhum produto cadastrado</h2>
@@ -274,6 +325,15 @@ function ProductListPage() {
                       <td>
                         <div className="admin-row-actions">
                           <Link to={`/admin/products/${product.id}`}>Editar</Link>
+                          {product.status !== 'archived' && (
+                            <button
+                              type="button"
+                              disabled={isUpdatingInventory || inventoryConfirmationPending}
+                              onClick={() => openInventory(product.id)}
+                            >
+                              Estoque
+                            </button>
+                          )}
                           {lifecycleActions.map((action) => (
                             <button
                               key={action}
