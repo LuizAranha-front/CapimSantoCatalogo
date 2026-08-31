@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "test:auth": "node --test tests/auth/*.test.js",
     "test:admin-catalog": "node --test tests/adminCatalog/*.test.js",
+    "test:public-catalog": "node --test tests/publicCatalog/*.test.js",
     "validate:catalog": "node scripts/validateCatalogData.js",
     "preview": "vite preview"
   },
