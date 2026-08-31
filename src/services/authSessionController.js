@@ -24,6 +24,28 @@ function createOperationError(code, message) {
   return error
 }
 
+const TRANSIENT_REVALIDATION_CODES = new Set([
+  'PGRST000',
+  'PGRST001',
+  'PGRST002',
+  'PGRST003',
+  'NETWORK_ERROR',
+  'NETWORK_REQUEST_FAILED',
+  'FETCH_ERROR',
+  'TIMEOUT',
+  'ETIMEDOUT',
+  'ECONNRESET',
+  'ECONNREFUSED',
+])
+
+function isTransientRevalidationError(error) {
+  return error instanceof TypeError ||
+    error?.technical?.name === 'TypeError' ||
+    error?.technical?.name === 'AbortError' ||
+    error?.technical?.status === 0 ||
+    TRANSIENT_REVALIDATION_CODES.has(error?.code)
+}
+
 export function createAuthSessionController({ repository, onChange }) {
   if (!repository || typeof onChange !== 'function') {
     throw new TypeError('Repository e callback de estado são obrigatórios.')
@@ -34,6 +56,7 @@ export function createAuthSessionController({ repository, onChange }) {
   let mutationGeneration = 0
   let isRunning = false
   let unsubscribe = null
+  let backgroundRevalidation = null
   let mutationState = {
     isMutating: false,
     mutationOperation: null,
@@ -131,7 +154,90 @@ export function createAuthSessionController({ repository, onChange }) {
     }
   }
 
-  const handleAuthChange = (_event, session) => {
+  const revalidateConfirmedAdmin = (session) => {
+    const user = getSessionUser(session)
+    if (!user) return applySession(null)
+    if (!state.canAccessAdminUi || state.user?.id !== user.id) {
+      return applySession(session)
+    }
+    if (backgroundRevalidation?.userId === user.id) {
+      return backgroundRevalidation.promise
+    }
+
+    const preservedState = state
+    const requestGeneration = ++generation
+    publish({
+      ...preservedState,
+      user,
+      isLoading: false,
+      isReady: true,
+      error: null,
+      isRevalidating: true,
+      revalidationError: null,
+    })
+
+    const promise = repository.getAdminAccessContext().then(
+      (adminAccessContext) => {
+        if (!isCurrent(requestGeneration, user.id)) return false
+        publish({
+          ...preservedState,
+          user,
+          adminAccessContext,
+          isLoading: false,
+          isReady: true,
+          error: null,
+          isRevalidating: false,
+          revalidationError: null,
+        })
+        return true
+      },
+      (error) => {
+        if (!isCurrent(requestGeneration, user.id)) return false
+        if (isTransientRevalidationError(error)) {
+          publish({
+            ...preservedState,
+            user,
+            isLoading: false,
+            isReady: true,
+            error: null,
+            isRevalidating: false,
+            revalidationError: safeError(error, 'AUTH_REVALIDATION_FAILED'),
+          })
+          return false
+        }
+        publish({
+          user,
+          adminAccessContext: null,
+          isLoading: false,
+          isReady: true,
+          isConfigured: true,
+          authAvailable: true,
+          error: safeError(error, 'AUTH_CONTEXT_LOAD_FAILED'),
+          isRevalidating: false,
+          revalidationError: null,
+        })
+        return false
+      },
+    ).finally(() => {
+      if (backgroundRevalidation?.promise === promise) {
+        backgroundRevalidation = null
+      }
+    })
+
+    backgroundRevalidation = { userId: user.id, promise }
+    return promise
+  }
+
+  const handleAuthChange = (event, session) => {
+    if (event === 'SIGNED_OUT' || !getSessionUser(session)) {
+      backgroundRevalidation = null
+      void applySession(null)
+      return
+    }
+    if (state.canAccessAdminUi && state.user?.id === session.user.id) {
+      void revalidateConfirmedAdmin(session)
+      return
+    }
     void applySession(session)
   }
 
@@ -177,6 +283,7 @@ export function createAuthSessionController({ repository, onChange }) {
     isRunning = false
     generation += 1
     mutationGeneration += 1
+    backgroundRevalidation = null
     mutationState = {
       isMutating: false,
       mutationOperation: null,
@@ -266,19 +373,37 @@ export function createAuthSessionController({ repository, onChange }) {
       )
     }
 
+    if (
+      state.canAccessAdminUi &&
+      backgroundRevalidation?.userId === state.user?.id
+    ) {
+      const applied = await backgroundRevalidation.promise
+      finishMutation(requestMutationGeneration)
+      return applied
+    }
+
+    const hadConfirmedAdmin = state.canAccessAdminUi
     const refreshGeneration = ++generation
     const currentUser = state.user
-    publish(
-      deriveAuthSessionState({
-        user: currentUser,
-        adminAccessContext: null,
-        isLoading: true,
-        isReady: false,
-        isConfigured: true,
-        authAvailable: true,
-        error: null,
-      }),
-    )
+    const preservedState = state
+    publish(hadConfirmedAdmin
+      ? {
+          ...preservedState,
+          isLoading: false,
+          isReady: true,
+          error: null,
+          isRevalidating: true,
+          revalidationError: null,
+        }
+      : deriveAuthSessionState({
+          user: currentUser,
+          adminAccessContext: null,
+          isLoading: true,
+          isReady: false,
+          isConfigured: true,
+          authAvailable: true,
+          error: null,
+        }))
 
     try {
       const session = await repository.getSession()
@@ -288,23 +413,41 @@ export function createAuthSessionController({ repository, onChange }) {
         return false
       }
 
-      const applied = await applySession(session)
+      if (!getSessionUser(session)) {
+        const applied = await applySession(null)
+        finishMutation(requestMutationGeneration)
+        return applied
+      }
+      const applied = hadConfirmedAdmin && session.user.id === currentUser?.id
+        ? await revalidateConfirmedAdmin(session)
+        : await applySession(session)
       finishMutation(requestMutationGeneration)
       return applied
     } catch (error) {
       if (isRunning && generation === refreshGeneration) {
-        generation += 1
-        publish(
-          deriveAuthSessionState({
-            user: currentUser,
-            adminAccessContext: null,
+        if (hadConfirmedAdmin && isTransientRevalidationError(error)) {
+          publish({
+            ...preservedState,
             isLoading: false,
             isReady: true,
-            isConfigured: true,
-            authAvailable: true,
-            error: safeError(error, 'AUTH_REFRESH_FAILED'),
-          }),
-        )
+            error: null,
+            isRevalidating: false,
+            revalidationError: safeError(error, 'AUTH_REVALIDATION_FAILED'),
+          })
+        } else {
+          generation += 1
+          publish(
+            deriveAuthSessionState({
+              user: currentUser,
+              adminAccessContext: null,
+              isLoading: false,
+              isReady: true,
+              isConfigured: true,
+              authAvailable: true,
+              error: safeError(error, 'AUTH_REFRESH_FAILED'),
+            }),
+          )
+        }
       }
       finishMutation(requestMutationGeneration, error)
       throw error

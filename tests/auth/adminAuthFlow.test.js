@@ -86,6 +86,16 @@ test('admin ativo decide ADMIN somente pelo contexto administrativo', () => {
   assert.equal(getAdminAuthFlow(authenticated()), ADMIN_AUTH_FLOW.ADMIN)
 })
 
+test('admin confirmado permanece ADMIN durante revalidation não bloqueante', () => {
+  assert.equal(
+    getAdminAuthFlow(authenticated({
+      isRevalidating: true,
+      revalidationError: { code: 'PGRST000', message: 'safe' },
+    })),
+    ADMIN_AUTH_FLOW.ADMIN,
+  )
+})
+
 test('return path aceita somente as rotas administrativas aprovadas', () => {
   for (const safePath of ['/admin/products', '/admin/products/new', '/admin/products/5']) {
     assert.equal(getSafeAdminReturnPath(safePath), safePath)

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createAuthSessionController } from '../../src/services/authSessionController.js'
+import { ADMIN_AUTH_FLOW, getAdminAuthFlow } from '../../src/domain/adminAuthFlow.js'
 
 const sessionFor = (id) => ({
   user: { id, email: `${id}@example.test` },
@@ -350,7 +351,7 @@ test('SIGNED_IN posterior ao login reavalia o contexto', async () => {
   controller.stop()
 })
 
-test('refreshAuthState permanece fail-closed durante recarga do contexto', async () => {
+test('refreshAuthState de admin confirmado preserva rota durante recarga do contexto', async () => {
   const fake = createRepository({
     session: sessionFor('user-1'),
     adminAccessContext: activeAdminContext(),
@@ -363,14 +364,16 @@ test('refreshAuthState permanece fail-closed durante recarga do contexto', async
 
   const pending = controller.refreshAuthState()
   assert.equal(controller.getState().isMutating, true)
-  assert.equal(controller.getState().canAccessAdminUi, false)
+  assert.equal(controller.getState().isRevalidating, true)
+  assert.equal(controller.getState().canAccessAdminUi, true)
+  assert.equal(getAdminAuthFlow(controller.getState()), ADMIN_AUTH_FLOW.ADMIN)
   assert.equal(await pending, true)
   assert.equal(controller.getState().canAccessAdminUi, true)
   assert.equal(controller.getState().isMutating, false)
   controller.stop()
 })
 
-test('refresh com erro limpa autorização anterior e permanece fail-closed', async () => {
+test('refresh com erro estrutural limpa autorização anterior e permanece fail-closed', async () => {
   const fake = createRepository({ session: sessionFor('user-1') })
   const controller = createAuthSessionController({ repository: fake.repository, onChange() {} })
   controller.start()
@@ -384,6 +387,174 @@ test('refresh com erro limpa autorização anterior e permanece fail-closed', as
   assert.equal(controller.getState().canAccessAdminUi, false)
   assert.equal(controller.getState().isMutating, false)
   assert.equal(controller.getState().mutationError.code, 'REFRESH_FAILED')
+  controller.stop()
+})
+
+test('TOKEN_REFRESHED mantém ADMIN e formulário dirty durante revalidation', async () => {
+  const revalidation = deferred()
+  let contextCalls = 0
+  let routeUnmounted = false
+  let trackRoute = false
+  let localFieldValue = 'Hibisco'
+  const fake = createRepository({ session: sessionFor('user-1') })
+  fake.repository.getAdminAccessContext = () => {
+    contextCalls += 1
+    return contextCalls === 1 ? Promise.resolve(activeAdminContext()) : revalidation.promise
+  }
+  const controller = createAuthSessionController({
+    repository: fake.repository,
+    onChange(state) {
+      if (trackRoute && getAdminAuthFlow(state) !== ADMIN_AUTH_FLOW.ADMIN) {
+        routeUnmounted = true
+      }
+    },
+  })
+  controller.start()
+  await waitFor(() => controller.getState().canAccessAdminUi)
+  localFieldValue = 'Hibisco teste temporário'
+  trackRoute = true
+
+  fake.emit('TOKEN_REFRESHED', sessionFor('user-1'))
+  assert.equal(controller.getState().isRevalidating, true)
+  assert.equal(controller.getState().isLoading, false)
+  assert.equal(controller.getState().canAccessAdminUi, true)
+  assert.equal(getAdminAuthFlow(controller.getState()), ADMIN_AUTH_FLOW.ADMIN)
+  assert.equal(localFieldValue, 'Hibisco teste temporário')
+  assert.equal(routeUnmounted, false)
+
+  revalidation.resolve(activeAdminContext())
+  await waitFor(() => !controller.getState().isRevalidating)
+  assert.equal(localFieldValue, 'Hibisco teste temporário')
+  assert.equal(routeUnmounted, false)
+  controller.stop()
+})
+
+test('acesso revogado confirmado muda ADMIN para UNAUTHORIZED', async () => {
+  const revalidation = deferred()
+  let contextCalls = 0
+  const fake = createRepository({ session: sessionFor('user-1') })
+  fake.repository.getAdminAccessContext = () => {
+    contextCalls += 1
+    return contextCalls === 1 ? Promise.resolve(activeAdminContext()) : revalidation.promise
+  }
+  const controller = createAuthSessionController({ repository: fake.repository, onChange() {} })
+  controller.start()
+  await waitFor(() => controller.getState().canAccessAdminUi)
+  fake.emit('TOKEN_REFRESHED', sessionFor('user-1'))
+  revalidation.resolve({ isAdmin: true, isActive: false, role: 'admin' })
+  await waitFor(() => !controller.getState().isRevalidating)
+  assert.equal(controller.getState().canAccessAdminUi, false)
+  assert.equal(getAdminAuthFlow(controller.getState()), ADMIN_AUTH_FLOW.UNAUTHORIZED)
+  controller.stop()
+})
+
+test('falha de transporte em background preserva contexto ADMIN e registra erro não bloqueante', async () => {
+  let contextCalls = 0
+  const confirmedContext = activeAdminContext()
+  const fake = createRepository({ session: sessionFor('user-1') })
+  fake.repository.getAdminAccessContext = async () => {
+    contextCalls += 1
+    if (contextCalls === 1) return confirmedContext
+    throw Object.assign(new Error('network detail'), { code: 'PGRST000' })
+  }
+  const controller = createAuthSessionController({ repository: fake.repository, onChange() {} })
+  controller.start()
+  await waitFor(() => controller.getState().canAccessAdminUi)
+  fake.emit('TOKEN_REFRESHED', sessionFor('user-1'))
+  await waitFor(() => controller.getState().revalidationError)
+  assert.deepEqual(controller.getState().adminAccessContext, confirmedContext)
+  assert.equal(controller.getState().error, null)
+  assert.equal(controller.getState().revalidationError.code, 'PGRST000')
+  assert.equal(controller.getState().canAccessAdminUi, true)
+  assert.equal(getAdminAuthFlow(controller.getState()), ADMIN_AUTH_FLOW.ADMIN)
+  controller.stop()
+})
+
+test('getSession confirma ausência real e remove ADMIN imediatamente', async () => {
+  const missingSession = deferred()
+  const fake = createRepository({ session: sessionFor('user-1') })
+  const controller = createAuthSessionController({ repository: fake.repository, onChange() {} })
+  controller.start()
+  await waitFor(() => controller.getState().canAccessAdminUi)
+  fake.repository.getSession = () => missingSession.promise
+  const pending = controller.refreshAuthState()
+  assert.equal(controller.getState().canAccessAdminUi, true)
+  missingSession.resolve(null)
+  assert.equal(await pending, true)
+  assert.equal(controller.getState().user, null)
+  assert.equal(controller.getState().adminAccessContext, null)
+  assert.equal(controller.getState().canAccessAdminUi, false)
+  assert.equal(getAdminAuthFlow(controller.getState()), ADMIN_AUTH_FLOW.LOGIN)
+  controller.stop()
+})
+
+test('timeout ao ler sessão durante refresh preserva ADMIN confirmado', async () => {
+  const fake = createRepository({ session: sessionFor('user-1') })
+  const controller = createAuthSessionController({ repository: fake.repository, onChange() {} })
+  controller.start()
+  await waitFor(() => controller.getState().canAccessAdminUi)
+  const confirmedContext = controller.getState().adminAccessContext
+  fake.repository.getSession = async () => {
+    throw Object.assign(new Error('timeout detail'), {
+      code: 'SESSION_READ_FAILED',
+      technical: { name: 'AbortError', status: 0 },
+    })
+  }
+  await assert.rejects(controller.refreshAuthState(), /timeout detail/)
+  assert.deepEqual(controller.getState().adminAccessContext, confirmedContext)
+  assert.equal(controller.getState().canAccessAdminUi, true)
+  assert.equal(controller.getState().revalidationError.code, 'SESSION_READ_FAILED')
+  controller.stop()
+})
+
+test('eventos duplicados reutilizam uma única revalidation em andamento', async () => {
+  const revalidation = deferred()
+  let contextCalls = 0
+  const fake = createRepository({ session: sessionFor('user-1') })
+  fake.repository.getAdminAccessContext = () => {
+    contextCalls += 1
+    return contextCalls === 1 ? Promise.resolve(activeAdminContext()) : revalidation.promise
+  }
+  const controller = createAuthSessionController({ repository: fake.repository, onChange() {} })
+  controller.start()
+  await waitFor(() => controller.getState().canAccessAdminUi)
+  fake.emit('TOKEN_REFRESHED', sessionFor('user-1'))
+  fake.emit('INITIAL_SESSION', sessionFor('user-1'))
+  fake.emit('SIGNED_IN', sessionFor('user-1'))
+  assert.equal(contextCalls, 2)
+  revalidation.resolve(activeAdminContext())
+  await waitFor(() => !controller.getState().isRevalidating)
+  assert.equal(contextCalls, 2)
+  controller.stop()
+})
+
+test('refreshAuthState reutiliza revalidation de evento sem deixá-la stale', async () => {
+  const revalidation = deferred()
+  let contextCalls = 0
+  let sessionCalls = 0
+  const fake = createRepository({ session: sessionFor('user-1') })
+  const originalGetSession = fake.repository.getSession
+  fake.repository.getSession = async () => {
+    sessionCalls += 1
+    return originalGetSession()
+  }
+  fake.repository.getAdminAccessContext = () => {
+    contextCalls += 1
+    return contextCalls === 1 ? Promise.resolve(activeAdminContext()) : revalidation.promise
+  }
+  const controller = createAuthSessionController({ repository: fake.repository, onChange() {} })
+  controller.start()
+  await waitFor(() => controller.getState().canAccessAdminUi)
+  fake.emit('TOKEN_REFRESHED', sessionFor('user-1'))
+  const explicitRefresh = controller.refreshAuthState()
+  assert.equal(controller.getState().isRevalidating, true)
+  assert.equal(contextCalls, 2)
+  assert.equal(sessionCalls, 1)
+  revalidation.resolve(activeAdminContext())
+  assert.equal(await explicitRefresh, true)
+  assert.equal(controller.getState().isRevalidating, false)
+  assert.equal(controller.getState().canAccessAdminUi, true)
+  assert.equal(contextCalls, 2)
   controller.stop()
 })
 

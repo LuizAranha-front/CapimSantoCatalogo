@@ -74,6 +74,8 @@ export function deriveAuthSessionState(input) {
     isMutating: Boolean(input.isMutating),
     mutationOperation: input.mutationOperation ?? null,
     mutationError: input.mutationError ?? null,
+    isRevalidating: Boolean(input.isRevalidating),
+    revalidationError: input.revalidationError ?? null,
     isAdmin,
     isAdminActive,
     canAccessAdminUi,

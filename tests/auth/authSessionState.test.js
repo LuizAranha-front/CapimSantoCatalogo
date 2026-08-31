@@ -30,6 +30,8 @@ test('estado inicial configurado está carregando e fail-closed', () => {
   assert.equal(state.isAuthenticated, false)
   assert.equal(state.canAccessAdminUi, false)
   assert.equal(state.isMutating, false)
+  assert.equal(state.isRevalidating, false)
+  assert.equal(state.revalidationError, null)
 })
 
 test('Auth sem configuração fica indisponível sem criar repository', () => {
@@ -75,6 +77,22 @@ test('admin ativo possui acesso derivado somente do contexto', () => {
   assert.equal(state.isAdmin, true)
   assert.equal(state.isAdminActive, true)
   assert.equal(state.canAccessAdminUi, true)
+})
+
+test('revalidation e erro não bloqueante não removem acesso administrativo confirmado', () => {
+  const revalidating = deriveAuthSessionState({
+    ...authenticatedState(),
+    isRevalidating: true,
+  })
+  assert.equal(revalidating.canAccessAdminUi, true)
+  assert.equal(revalidating.isRevalidating, true)
+
+  const transientFailure = deriveAuthSessionState({
+    ...authenticatedState(),
+    revalidationError: { code: 'PGRST000', message: 'safe' },
+  })
+  assert.equal(transientFailure.canAccessAdminUi, true)
+  assert.equal(transientFailure.error, null)
 })
 
 test('não-admin, admin inativo e role inválida permanecem fail-closed', () => {
