@@ -1,5 +1,12 @@
-import * as localCatalogRepository from './localCatalogRepository.js'
-import * as localInventoryRepository from './localInventoryRepository.js'
+let publicCatalogRepositoryPromise
 
-export const catalogRepository = localCatalogRepository
-export const inventoryRepository = localInventoryRepository
+export function getPublicCatalogRepository() {
+  publicCatalogRepositoryPromise ??= import('./supabasePublicCatalogRepository.js')
+    .then(({ createSupabasePublicCatalogRepository }) =>
+      createSupabasePublicCatalogRepository())
+    .catch((error) => {
+      publicCatalogRepositoryPromise = undefined
+      throw error
+    })
+  return publicCatalogRepositoryPromise
+}

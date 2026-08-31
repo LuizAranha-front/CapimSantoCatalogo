@@ -1,4 +1,4 @@
-import { isProductPubliclyVisible } from './productAvailability'
+import { isProductPubliclyVisible } from './productAvailability.js'
 
 const nameCollator = new Intl.Collator('pt-BR', {
   sensitivity: 'variant',

@@ -9,12 +9,11 @@ import CloudProductEditPage from './pages/admin/CloudProductEditPage'
 import AdminLoginPage from './pages/admin/AdminLoginPage'
 import AdminUnauthorizedPage from './pages/admin/AdminUnauthorizedPage'
 import { useCatalog } from './context/CatalogContext'
-import { CatalogProvider } from './context/CatalogProvider'
 import { useCart } from './context/CartContext'
 import { CartProvider } from './context/CartProvider'
-import { InventoryProvider } from './context/InventoryProvider'
 import { useInventory } from './context/InventoryContext'
-import { BULK_SALE_CONFIG } from './data/products'
+import { PublicCatalogDataProvider } from './context/PublicCatalogDataProvider'
+import { BULK_SALE_CONFIG } from './domain/bulkSaleConfig'
 import { calculateBulkPriceCents } from './domain/pricing'
 import {
   getPublicCatalogCategories,
@@ -24,10 +23,7 @@ import {
   isProductPubliclyVisible,
   isProductPurchasable,
 } from './domain/productAvailability'
-import {
-  catalogRepository,
-  inventoryRepository,
-} from './repositories'
+import { getPublicCatalogRepository } from './repositories'
 import { formatCurrencyFromCents } from './utils/currency'
 import AdminRouteGuard from './components/AdminRouteGuard'
 
@@ -315,9 +311,8 @@ function CatalogPage() {
 
 function App() {
   return (
-    <CatalogProvider repository={catalogRepository}>
-      <InventoryProvider repository={inventoryRepository}>
-        <CartProvider>
+    <PublicCatalogDataProvider repositoryLoader={getPublicCatalogRepository}>
+      <CartProvider>
           <Routes>
             <Route path="/" element={<CatalogPage />} />
             <Route path="/produto/:slug" element={<ProductDetail />} />
@@ -332,9 +327,8 @@ function App() {
             <Route path="/admin/mfa" element={<Navigate to="/admin/login" replace />} />
             <Route path="/admin/unauthorized" element={<AdminUnauthorizedPage />} />
           </Routes>
-        </CartProvider>
-      </InventoryProvider>
-    </CatalogProvider>
+      </CartProvider>
+    </PublicCatalogDataProvider>
   )
 }
 

@@ -1,4 +1,4 @@
-import { BULK_SALE_CONFIG } from '../data/products.js'
+import { BULK_SALE_CONFIG } from './bulkSaleConfig.js'
 import { getSelectionPriceCents } from './pricing.js'
 
 export function isValidBulkWeight(weightGrams) {

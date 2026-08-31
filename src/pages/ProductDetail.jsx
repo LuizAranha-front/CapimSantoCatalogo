@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useCatalog } from '../context/CatalogContext'
 import { useCart } from '../context/CartContext'
 import { useInventory } from '../context/InventoryContext'
-import { BULK_SALE_CONFIG } from '../data/products'
+import { BULK_SALE_CONFIG } from '../domain/bulkSaleConfig'
 import { calculateBulkPriceCents } from '../domain/pricing'
 import { canAddCartSelection } from '../domain/cartInventory'
 import {

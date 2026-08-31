@@ -1,10 +1,6 @@
 // Catálogo local de produtos da Capim Santo Produtos Naturais.
 
-export const BULK_SALE_CONFIG = {
-  minWeightGrams: 50,
-  stepGrams: 50,
-  quickWeightsGrams: [50, 100, 250, 500, 1000],
-}
+export { BULK_SALE_CONFIG } from '../domain/bulkSaleConfig.js'
 
 const productDefinitions = [
   {
