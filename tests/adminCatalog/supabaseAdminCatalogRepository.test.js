@@ -277,6 +277,27 @@ test('updateProduct chama RPC com nomes exatos, versão preservada e patch míni
   assert.equal(result.inventory.version, 1)
 })
 
+test('updateProduct envia slug-only intacto para admin_update_product', async () => {
+  const { client, calls } = createClient({
+    admin_update_product: {
+      data: updatedProductResponse({
+        product: { id: 2, slug: 'chia', version: 3 },
+        inventory: { productId: 2 },
+      }),
+      error: null,
+    },
+  })
+  await new SupabaseAdminCatalogRepository(client).updateProduct(2, 2, { slug: 'chia' })
+  assert.deepEqual(calls, [
+    ['schema', 'api'],
+    ['rpc', 'admin_update_product', {
+      product_id: 2,
+      expected_version: 2,
+      patch: { slug: 'chia' },
+    }],
+  ])
+})
+
 test('updateProduct rejeita patch vazio e campos proibidos antes do RPC', async () => {
   const { client, calls } = createClient({})
   const repository = new SupabaseAdminCatalogRepository(client)
