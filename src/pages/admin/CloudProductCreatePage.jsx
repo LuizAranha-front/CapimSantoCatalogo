@@ -10,6 +10,7 @@ import { formatCurrencyInput } from '../../utils/formatCurrencyInput'
 import { parseCurrencyDigitsToCents } from '../../utils/parseCurrencyDigitsToCents'
 import AdminToast from '../../components/AdminToast'
 import AdminFormActionBar from '../../components/AdminFormActionBar'
+import AdminEditorialFields from '../../components/AdminEditorialFields'
 const initialForm = {
   name: '', slug: '', categoryId: '', saleType: 'bulk', priceCents: 0,
   isAvailable: true, isFeatured: false, sortOrder: '', imagePrimary: '',
@@ -77,8 +78,8 @@ function CloudProductCreatePage() {
         <label className="admin-form-field"><span><input type="checkbox" checked={form.isAvailable} onChange={(e)=>update('isAvailable',e.target.checked)} /> Disponível</span></label>
         <label className="admin-form-field"><span><input type="checkbox" checked={form.isFeatured} onChange={(e)=>update('isFeatured',e.target.checked)} /> Destaque</span></label>
       </div></fieldset>
-      <fieldset className="admin-form-section" disabled={isSubmitting || confirmationPending}><legend>Conteúdo opcional</legend><div className="admin-form-grid">
-        {['imagePrimary','shortDescription','description','usageSuggestion','properties','cautions','ingredients','glutenStatement'].map((field)=><label className="admin-form-field admin-form-field-wide" key={field}><span>{field}</span><textarea value={form[field]} onChange={(e)=>update(field,e.target.value)} /></label>)}
+      <fieldset className="admin-form-section" disabled={isSubmitting || confirmationPending}><legend>Conteúdo</legend><div className="admin-form-grid">
+        <AdminEditorialFields form={form} idPrefix="admin-create" onChange={update} />
       </div></fieldset>
       <p role="note">Estoque: não controlado. Configuração disponível em etapa posterior.</p>
       <AdminFormActionBar message={isSubmitting ? 'Criando produto...' : Object.keys(errors).some((field) => errors[field]) ? 'Revise os campos destacados.' : ''}>

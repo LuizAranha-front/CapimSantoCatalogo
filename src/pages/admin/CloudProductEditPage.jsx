@@ -6,6 +6,7 @@ import { formatCurrencyInput } from '../../utils/formatCurrencyInput'
 import { parseCurrencyDigitsToCents } from '../../utils/parseCurrencyDigitsToCents'
 import AdminToast from '../../components/AdminToast'
 import AdminFormActionBar from '../../components/AdminFormActionBar'
+import AdminEditorialFields from '../../components/AdminEditorialFields'
 
 const STATUS_LABELS = { draft: 'Rascunho', active: 'Ativo', inactive: 'Inativo', archived: 'Arquivado' }
 
@@ -89,7 +90,7 @@ function CloudProductEditPage() {
         <label><input type="checkbox" checked={form.isFeatured} onChange={(e)=>update('isFeatured',e.target.checked)} /> Destaque</label>
       </div></fieldset>
       <fieldset className="admin-form-section" disabled={state.isSubmitting || state.confirmationPending || state.stale}><legend>Conteúdo</legend><div className="admin-form-grid">
-        {['imagePrimary','shortDescription','description','usageSuggestion','properties','cautions','ingredients','glutenStatement'].map((field)=><label className="admin-form-field admin-form-field-wide" key={field}><span>{field}</span><textarea value={form[field]} onChange={(e)=>update(field,e.target.value)} /></label>)}
+        <AdminEditorialFields form={form} idPrefix="admin-edit" onChange={update} />
       </div></fieldset>
       <AdminFormActionBar message={state.isSubmitting ? 'Salvando alterações...' : state.stale ? 'Dados desatualizados; recarregue antes de salvar novamente.' : Object.keys(errors).some((field) => errors[field]) ? 'Revise os campos destacados.' : ''}>
         <Link className="admin-secondary-button" to="/admin/products">Cancelar</Link>

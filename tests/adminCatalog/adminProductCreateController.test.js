@@ -119,6 +119,32 @@ test('form Cloud não usa providers/localStorage nem oferece status ou estoque e
   assert.match(source, /criado como rascunho/)
 })
 
+test('create e edit compartilham labels editoriais acessíveis em português', async () => {
+  const [createPage, editPage, fields] = await Promise.all([
+    readFile(new URL('../../src/pages/admin/CloudProductCreatePage.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/pages/admin/CloudProductEditPage.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/components/AdminEditorialFields.jsx', import.meta.url), 'utf8'),
+  ])
+  assert.match(createPage, /<AdminEditorialFields form=\{form\}/)
+  assert.match(editPage, /<AdminEditorialFields form=\{form\}/)
+  for (const label of [
+    'Imagem principal', 'Descrição curta', 'Sugestão de uso',
+    'Cuidados e advertências', 'Declaração sobre glúten',
+  ]) {
+    assert.match(fields, new RegExp(`label: '${label}'`))
+  }
+  for (const technicalLabel of [
+    'imagePrimary', 'shortDescription', 'usageSuggestion', 'glutenStatement',
+  ]) {
+    assert.doesNotMatch(fields, new RegExp(`<span>${technicalLabel}</span>`))
+  }
+  assert.match(fields, /htmlFor=\{inputId\}/)
+  assert.match(fields, /id=\{inputId\}/)
+  assert.match(fields, /aria-describedby=\{helperId\}/)
+  assert.match(fields, /Digite um item por linha\./)
+  assert.match(fields, /Caminho ou URL da imagem principal do produto\./)
+})
+
 test('validação pura bloqueia vazio, categoria local e integer excedido', () => {
   const base = {
     name: '', slug: '', categoryId: 'local', saleType: 'bulk',

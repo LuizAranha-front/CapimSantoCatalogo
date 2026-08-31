@@ -1406,8 +1406,15 @@
   flex-direction: column;
   gap: 7px;
   color: #415f3b;
-  font-size: 0.78rem;
-  font-weight: 800;
+}
+
+.admin-form-field > span:first-child,
+.admin-field-label {
+  margin-bottom: 2px;
+  color: #2e4d2c;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.45;
 }
 
 .admin-form-field-wide {
@@ -1451,8 +1458,10 @@
   padding: 11px 12px;
   background: #fff;
   color: #244720;
-  font: inherit;
+  font-family: inherit;
+  font-size: 0.95rem;
   font-weight: 500;
+  line-height: 1.5;
 }
 
 .admin-form-field input[readonly] {
@@ -1461,8 +1470,16 @@
 }
 
 .admin-form-field textarea {
-  min-height: 110px;
+  min-height: 130px;
   resize: vertical;
+}
+
+.admin-field-helper {
+  margin: 0;
+  color: #60745b;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.45;
 }
 
 .admin-form-field input:focus,
