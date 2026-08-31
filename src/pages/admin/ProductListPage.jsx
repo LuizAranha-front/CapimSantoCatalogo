@@ -52,6 +52,7 @@ function ProductListPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const [toast, setToast] = useState(() => location.state?.adminFlash ?? null)
+  const [areCategoriesExpanded, setAreCategoriesExpanded] = useState(false)
   const closeToast = useCallback(() => setToast(null), [])
   useEffect(() => {
     if (!location.state?.adminFlash) return
@@ -183,7 +184,7 @@ function ProductListPage() {
           <button className="admin-secondary-button" type="button" onClick={reload}>
             Atualizar
           </button>
-          <button className="admin-primary-button" type="button" onClick={openCategoryForm}>
+          <button className="admin-secondary-button admin-category-button" type="button" onClick={openCategoryForm}>
             Nova categoria
           </button>
           <Link className="admin-primary-button" to="/admin/products/new">Novo produto</Link>
@@ -237,19 +238,40 @@ function ProductListPage() {
         </form>
       )}
 
-      <section className="admin-form-section" aria-labelledby="categories-title">
-        <h2 id="categories-title">Categorias cadastradas: {categories.length}</h2>
-        {categories.length === 0 ? (
-          <p>Nenhuma categoria cadastrada.</p>
-        ) : (
-          <ul>
-            {categories.map((category) => (
-              <li key={category.id}>
-                {category.name} — ordem {category.sortOrder}
-              </li>
-            ))}
-          </ul>
-        )}
+      <section className="admin-form-section admin-categories-section" aria-labelledby="categories-title">
+        <div className="admin-categories-heading">
+          <h2 id="categories-title">Categorias cadastradas: {categories.length}</h2>
+          {categories.length > 0 && (
+            <button
+              className="admin-secondary-button"
+              type="button"
+              aria-expanded={areCategoriesExpanded}
+              aria-controls="admin-categories-region"
+              onClick={() => setAreCategoriesExpanded((current) => !current)}
+            >
+              {areCategoriesExpanded ? 'Ocultar categorias' : 'Mostrar categorias'}
+            </button>
+          )}
+        </div>
+        <div
+          id="admin-categories-region"
+          role="region"
+          aria-labelledby="categories-title"
+          hidden={!areCategoriesExpanded}
+        >
+          {categories.length === 0 ? (
+            <p>Nenhuma categoria cadastrada.</p>
+          ) : (
+            <ul className="admin-categories-grid">
+              {categories.map((category) => (
+                <li key={category.id}>
+                  <strong>{category.name}</strong>
+                  <span>Ordem {category.sortOrder}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
 
       <AdminInventoryPanel
@@ -313,16 +335,18 @@ function ProductListPage() {
                         )}
                         {PRICE_UNIT_LABELS[product.saleType]}
                       </td>
-                      <td>{inventoryLabel}</td><td>{STATUS_LABELS[product.status]}</td>
-                      <td>{product.isAvailable ? 'Disponível' : 'Indisponível'}</td>
+                      <td className="admin-stock-cell">{inventoryLabel}</td>
+                      <td><span className={`admin-status-badge admin-status-${product.status}`}>{STATUS_LABELS[product.status]}</span></td>
+                      <td><span className={`admin-availability-badge ${product.isAvailable ? 'is-available' : 'is-unavailable'}`}>{product.isAvailable ? 'Disponível' : 'Indisponível'}</span></td>
                       <td>{product.isFeatured ? 'Sim' : 'Não'}</td>
                       <td>{product.sortOrder ?? '—'}</td>
                       <td>
                         <div className="admin-row-actions">
-                          <Link to={`/admin/products/${product.id}`}>Editar</Link>
+                          <Link className="admin-edit-link" to={`/admin/products/${product.id}`}>Editar</Link>
                           {product.status !== 'archived' && (
                             <button
                               type="button"
+                              className="admin-row-button"
                               disabled={isUpdatingInventory || inventoryConfirmationPending}
                               onClick={() => openInventory(product.id)}
                             >
@@ -333,6 +357,7 @@ function ProductListPage() {
                             <button
                               key={action}
                               type="button"
+                              className={`admin-lifecycle-button ${action === 'archive' ? 'admin-archive-button' : action === 'deactivate' ? 'admin-deactivate-button' : ''}`}
                               disabled={lifecycleProductId !== null || isLifecycleStale || lifecycleConfirmationPending || (action === 'publish' && product.pricePolicy.priceCents <= 0)}
                               onClick={() => {
                                 if (!window.confirm(LIFECYCLE_CONFIRMATIONS[action])) return

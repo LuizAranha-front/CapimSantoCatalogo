@@ -396,6 +396,38 @@ test('UI oferece create, edição, lifecycle e estoque apenas para não arquivad
   }
 })
 
+test('categorias iniciam recolhidas com controle acessível e grid responsivo', async () => {
+  const [source, css] = await Promise.all([
+    readFile(new URL('../../src/pages/admin/ProductListPage.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../../src/App.css', import.meta.url), 'utf8'),
+  ])
+  assert.match(source, /useState\(false\)/)
+  assert.match(source, /aria-expanded=\{areCategoriesExpanded\}/)
+  assert.match(source, /aria-controls="admin-categories-region"/)
+  assert.match(source, /hidden=\{!areCategoriesExpanded\}/)
+  assert.match(source, /Mostrar categorias/)
+  assert.match(source, /Ocultar categorias/)
+  assert.match(source, /Categorias cadastradas: \{categories\.length\}/)
+  assert.match(source, /className="admin-categories-grid"/)
+  assert.doesNotMatch(source, /localStorage|sessionStorage/)
+  assert.match(css, /\.admin-categories-grid\s*\{[\s\S]*grid-template-columns: repeat\(2,/)
+  assert.match(css, /@media \(max-width: 720px\)[\s\S]*\.admin-categories-grid\s*\{[\s\S]*grid-template-columns: 1fr;/)
+})
+
+test('tabela usa badges textuais e mantém ações administrativas visíveis', async () => {
+  const source = await readFile(
+    new URL('../../src/pages/admin/ProductListPage.jsx', import.meta.url),
+    'utf8',
+  )
+  assert.match(source, /admin-status-badge admin-status-\$\{product\.status\}/)
+  assert.match(source, /admin-availability-badge/)
+  assert.match(source, />Editar<\/Link>/)
+  assert.match(source, />\s*Estoque\s*<\/button>/)
+  for (const action of ['Publicar', 'Inativar', 'Reativar', 'Arquivar']) {
+    assert.match(source, new RegExp(action))
+  }
+})
+
 test('ProductListPage consome flash transitório e limpa navigation state', async () => {
   const source = await readFile(
     new URL('../../src/pages/admin/ProductListPage.jsx', import.meta.url),
