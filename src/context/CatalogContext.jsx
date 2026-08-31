@@ -6,7 +6,7 @@ export function useCatalog() {
   const context = useContext(CatalogContext)
 
   if (!context) {
-    throw new Error('useCatalog must be used inside a CatalogProvider')
+    throw new Error('useCatalog must be used within a catalog context provider')
   }
 
   return context

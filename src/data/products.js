@@ -1,6 +1,4 @@
-// Catálogo local de produtos da Capim Santo Produtos Naturais.
-
-export { BULK_SALE_CONFIG } from '../domain/bulkSaleConfig.js'
+// Referência local de produtos da Capim Santo Produtos Naturais.
 
 const productDefinitions = [
   {

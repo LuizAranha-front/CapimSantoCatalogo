@@ -15,14 +15,14 @@ Novas funcionalidades devem ser implementadas buscando:
 - componentes reutilizáveis;
 - regras de negócio separadas da interface;
 - evitar duplicação de dados e lógica;
-- facilitar substituição futura de mocks/localStorage por API/backend;
+- manter infraestrutura, persistência e regras de domínio substituíveis;
 - maximizar reutilização do código existente durante a evolução do sistema.
 
 Não realizar grandes refatorações sem necessidade concreta ou autorização.
 
-# Evolução planejada
+# Capacidades e evolução planejada
 
-O projeto deverá futuramente suportar:
+A arquitetura contempla capacidades já implementadas e direções futuras:
 
 1. Painel administrativo.
 2. Cadastro, edição, ativação/desativação e remoção lógica de produtos.
@@ -53,15 +53,39 @@ Não implementar essas funcionalidades antecipadamente apenas porque estão list
 
 Atualmente:
 
-- produtos ainda são dados mock;
-- localStorage é usado para persistência do carrinho;
-- WhatsApp é o mecanismo de finalização;
-- não existe backend;
-- não existe autenticação;
-- não existe banco de dados;
-- não existe painel administrativo.
+- existe um backend Supabase DEV com dados comerciais persistidos;
+- o catálogo público é carregado exclusivamente por RPCs públicos;
+- o painel administrativo usa autenticação Supabase e RPCs administrativos;
+- o carrinho é persistido em localStorage;
+- WhatsApp continua sendo o mecanismo de finalização;
+- autenticação de clientes, pedidos persistidos e pagamento online ainda não existem;
+- MFA administrativo não faz parte da arquitetura atual.
 
-Essas soluções atuais são temporárias e devem permanecer substituíveis.
+# Backend e fronteiras de acesso
+
+- tabelas do schema `private` não devem ser acessadas diretamente pelo browser;
+- o admin usa RPCs autenticados e controle otimista por `version`;
+- lifecycle de produto, edição comercial e inventory são operações separadas;
+- inventory possui versão própria e não deve alterar a versão do produto;
+- valores monetários atravessam as fronteiras em centavos inteiros;
+- componentes e páginas não devem importar o client Supabase diretamente;
+- acesso ao backend deve passar por repositories e contratos explícitos;
+- não expor chaves secretas, `service_role`, tokens ou dados de sessão.
+
+# Catálogo público Cloud
+
+Fluxo operacional:
+
+`public RPC -> SupabasePublicCatalogRepository -> publicCatalogMapper -> PublicCatalogDataProvider -> CatalogContext / InventoryContext -> páginas e carrinho`
+
+Regras:
+
+- não usar fallback silencioso para seeds ou localStorage;
+- resposta Cloud vazia representa catálogo realmente vazio;
+- erro Cloud deve permanecer erro recuperável por nova tentativa, não virar lista vazia;
+- Product e Inventory são derivados da mesma resposta de `list_public_products`;
+- categorias exibidas permanecem derivadas dos produtos públicos disponíveis;
+- helpers de pricing e regras de domínio continuam sendo a autoridade frontend.
 
 # Contrato de produto
 
@@ -87,12 +111,26 @@ O `CartContext`/`CartProvider` deve continuar sendo a interface pública do carr
 
 A implementação de persistência deve permanecer separada.
 
-Hoje existe localStorage, mas futuramente a persistência poderá ser substituída ou complementada por backend para usuários autenticados.
+Hoje o carrinho usa a key `capimSantoCart` no localStorage:
+
+- `productId` Cloud é a identidade canônica;
+- `productSlug` é apenas identidade auxiliar de recuperação;
+- preço e inventory não são persistidos;
+- o preço é recalculado a partir do Product Cloud atual;
+- a hidratação só reconcilia itens após um snapshot Cloud válido.
+
+Futuramente a persistência poderá ser substituída ou complementada por backend para usuários autenticados.
 
 A arquitetura futura deve permitir:
 
 - visitante -> carrinho local;
 - usuário autenticado -> possibilidade de carrinho sincronizado.
+
+# Seeds locais
+
+`src/data/products.js` e `src/data/categories.js` não são fonte operacional do runtime público.
+
+Eles permanecem como referência/fixtures locais e como entrada de `validate:catalog`. Essa validação verifica os dados locais, não o conteúdo do ambiente Cloud.
 
 # Regras de trabalho
 
