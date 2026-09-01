@@ -1,0 +1,246 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createAdminOrderDetailController } from '../../src/services/adminOrderDetailController.js'
+
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise
+    reject = rejectPromise
+  })
+  return { promise, resolve, reject }
+}
+
+function detail(overrides = {}) {
+  return {
+    id: 7,
+    orderCode: 'CS-7',
+    status: 'pending',
+    version: 3,
+    totalCents: 2500,
+    customer: { name: 'Cliente', phone: '85999999999' },
+    fulfillment: { type: 'pickup' },
+    notes: null,
+    items: [],
+    createdAt: '2026-09-01T10:00:00.000Z',
+    updatedAt: '2026-09-01T10:00:00.000Z',
+    ...overrides,
+  }
+}
+
+const failure = (code) => Object.assign(new Error('safe'), { code })
+
+function controllerWith(repository) {
+  return createAdminOrderDetailController({
+    orderId: 7,
+    loadRepository: async () => repository,
+  })
+}
+
+test('load cobre sucesso, not found, transporte e retry', async () => {
+  const transport = failure('ADMIN_ORDER_TRANSPORT_ERROR')
+  let calls = 0
+  const controller = controllerWith({
+    getOrder: async () => {
+      calls += 1
+      if (calls === 1) throw transport
+      return detail()
+    },
+  })
+  assert.equal(await controller.load(), false)
+  assert.equal(controller.getState().error, transport)
+  assert.equal(await controller.reload(), true)
+  assert.deepEqual(controller.getState().order, detail())
+
+  const missing = controllerWith({ getOrder: async () => { throw failure('ORDER_NOT_FOUND') } })
+  assert.equal(await missing.load(), false)
+  assert.equal(missing.getState().error.code, 'ORDER_NOT_FOUND')
+})
+
+test('resposta tardia de load anterior é ignorada', async () => {
+  const first = deferred()
+  let calls = 0
+  const controller = controllerWith({
+    getOrder: () => (++calls === 1 ? first.promise : Promise.resolve(detail({ version: 4 }))),
+  })
+  const oldLoad = controller.load()
+  assert.equal(await controller.load(), true)
+  first.resolve(detail({ version: 2 }))
+  assert.equal(await oldLoad, false)
+  assert.equal(controller.getState().order.version, 4)
+})
+
+test('confirmation intent permite somente ações do status e primeiro clique não muta', async () => {
+  for (const [status, allowed] of [
+    ['pending', ['confirm', 'cancel']],
+    ['confirmed', ['complete', 'cancel']],
+    ['cancelled', []],
+    ['completed', []],
+  ]) {
+    let mutations = 0
+    const controller = controllerWith({
+      getOrder: async () => detail({ status }),
+      changeLifecycle: async () => { mutations += 1 },
+    })
+    await controller.load()
+    for (const action of ['confirm', 'cancel', 'complete']) {
+      const accepted = controller.startConfirmation(action)
+      assert.equal(accepted, allowed.includes(action), `${status}:${action}`)
+      assert.equal(mutations, 0)
+      if (accepted) controller.cancelConfirmation()
+    }
+  }
+})
+
+for (const [action, initialStatus, finalStatus, successMessage] of [
+  ['confirm', 'pending', 'confirmed', 'Pedido confirmado.'],
+  ['cancel', 'pending', 'cancelled', 'Pedido cancelado.'],
+  ['complete', 'confirmed', 'completed', 'Pedido concluído.'],
+]) {
+  test(`${action} envia id/version atuais e publica sucesso apenas após revalidation`, async () => {
+    const revalidation = deferred()
+    const calls = []
+    let reads = 0
+    const controller = controllerWith({
+      getOrder: () => (++reads === 1
+        ? Promise.resolve(detail({ status: initialStatus }))
+        : revalidation.promise),
+      changeLifecycle: async (...args) => { calls.push(args); return detail({ status: finalStatus, version: 4 }) },
+    })
+    await controller.load()
+    assert.equal(controller.startConfirmation(action), true)
+    const mutation = controller.executeLifecycle(action)
+    await Promise.resolve()
+    await Promise.resolve()
+    assert.deepEqual(calls, [[7, 3, action]])
+    assert.equal(controller.getState().order.status, initialStatus)
+    assert.equal(controller.getState().successMessage, null)
+    revalidation.resolve(detail({ status: finalStatus, version: 4 }))
+    assert.equal(await mutation, true)
+    assert.equal(controller.getState().successMessage, successMessage)
+  })
+}
+
+test('mutex bloqueia double click e qualquer segunda action concorrente', async () => {
+  const write = deferred()
+  let mutations = 0
+  let reads = 0
+  const controller = controllerWith({
+    getOrder: async () => detail({ status: reads++ === 0 ? 'pending' : 'confirmed', version: reads === 1 ? 3 : 4 }),
+    changeLifecycle: () => { mutations += 1; return write.promise },
+  })
+  await controller.load()
+  controller.startConfirmation('confirm')
+  const first = controller.executeLifecycle('confirm')
+  const second = controller.executeLifecycle('confirm')
+  assert.equal(await second, false)
+  assert.equal(controller.startConfirmation('cancel'), false)
+  assert.equal(mutations, 1)
+  write.resolve(detail({ status: 'confirmed', version: 4 }))
+  assert.equal(await first, true)
+})
+
+test('ORDER_STALE informa, recarrega nova version e nunca repete mutation', async () => {
+  let reads = 0
+  let mutations = 0
+  const controller = controllerWith({
+    getOrder: async () => detail({ version: ++reads === 1 ? 3 : 8, status: reads === 1 ? 'pending' : 'confirmed' }),
+    changeLifecycle: async () => { mutations += 1; throw failure('ORDER_STALE') },
+  })
+  await controller.load()
+  controller.startConfirmation('confirm')
+  assert.equal(await controller.executeLifecycle('confirm'), false)
+  assert.equal(mutations, 1)
+  assert.equal(reads, 2)
+  assert.equal(controller.getState().order.version, 8)
+  assert.equal(controller.getState().mutationError.code, 'ORDER_STALE')
+  assert.equal(controller.getState().requiresReload, false)
+})
+
+test('falha de transporte pós-mutation bloqueia lifecycle até reload manual bem-sucedido', async () => {
+  let reads = 0
+  let mutations = 0
+  const controller = controllerWith({
+    getOrder: async () => {
+      reads += 1
+      if (reads === 1) return detail()
+      if (reads === 2) throw failure('ADMIN_ORDER_TRANSPORT_ERROR')
+      return detail({ status: 'confirmed', version: 4 })
+    },
+    changeLifecycle: async () => { mutations += 1; return detail({ status: 'confirmed', version: 4 }) },
+  })
+  await controller.load()
+  controller.startConfirmation('confirm')
+  assert.equal(await controller.executeLifecycle('confirm'), false)
+  assert.equal(controller.getState().remoteConfirmationFailed, true)
+  assert.equal(controller.startConfirmation('confirm'), false)
+  assert.equal(await controller.executeLifecycle('confirm'), false)
+  assert.equal(mutations, 1)
+  assert.equal(await controller.reload(), true)
+  assert.equal(controller.getState().remoteConfirmationFailed, false)
+  assert.equal(controller.getState().order.version, 4)
+})
+
+test('status errado ou version não maior na revalidation nunca publica sucesso', async () => {
+  for (const revalidated of [detail({ status: 'pending', version: 4 }), detail({ status: 'confirmed', version: 3 })]) {
+    let reads = 0
+    const controller = controllerWith({
+      getOrder: async () => (++reads === 1 ? detail() : revalidated),
+      changeLifecycle: async () => detail({ status: 'confirmed', version: 4 }),
+    })
+    await controller.load()
+    controller.startConfirmation('confirm')
+    assert.equal(await controller.executeLifecycle('confirm'), false)
+    assert.equal(controller.getState().remoteConfirmationFailed, true)
+    assert.equal(controller.getState().successMessage, null)
+  }
+})
+
+for (const code of ['INSUFFICIENT_STOCK', 'INVALID_INVENTORY', 'INVENTORY_OVERFLOW']) {
+  test(`${code} não altera estado nem tenta mutation novamente`, async () => {
+    let mutations = 0
+    const controller = controllerWith({
+      getOrder: async () => detail(),
+      changeLifecycle: async () => { mutations += 1; throw failure(code) },
+    })
+    await controller.load()
+    controller.startConfirmation('confirm')
+    assert.equal(await controller.executeLifecycle('confirm'), false)
+    assert.equal(controller.getState().order.status, 'pending')
+    assert.equal(controller.getState().mutationError.code, code)
+    assert.equal(mutations, 1)
+  })
+}
+
+for (const code of ['PRODUCT_UNAVAILABLE', 'PRODUCT_NOT_PUBLIC', 'PRODUCT_NOT_FOUND', 'SALE_TYPE_MISMATCH']) {
+  test(`${code} preserva snapshot e não faz retry automático`, async () => {
+    let mutations = 0
+    const controller = controllerWith({
+      getOrder: async () => detail(),
+      changeLifecycle: async () => { mutations += 1; throw failure(code) },
+    })
+    await controller.load()
+    controller.startConfirmation('confirm')
+    await controller.executeLifecycle('confirm')
+    assert.equal(controller.getState().order.version, 3)
+    assert.equal(controller.getState().mutationError.code, code)
+    assert.equal(mutations, 1)
+  })
+}
+
+test('INVALID_ORDER_TRANSITION recarrega sem retry da mutation', async () => {
+  let reads = 0
+  let mutations = 0
+  const controller = controllerWith({
+    getOrder: async () => detail({ status: ++reads === 1 ? 'pending' : 'cancelled', version: reads === 1 ? 3 : 4 }),
+    changeLifecycle: async () => { mutations += 1; throw failure('INVALID_ORDER_TRANSITION') },
+  })
+  await controller.load()
+  controller.startConfirmation('confirm')
+  assert.equal(await controller.executeLifecycle('confirm'), false)
+  assert.equal(mutations, 1)
+  assert.equal(reads, 2)
+  assert.equal(controller.getState().order.status, 'cancelled')
+  assert.equal(controller.getState().mutationError.code, 'INVALID_ORDER_TRANSITION')
+})

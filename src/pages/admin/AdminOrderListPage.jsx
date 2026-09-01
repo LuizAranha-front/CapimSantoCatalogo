@@ -1,4 +1,5 @@
 import AdminNavigation from '../../components/AdminNavigation.jsx'
+import { Link } from 'react-router-dom'
 import { ADMIN_ORDER_STATUS_LABELS, getAdminOrderErrorMessage } from '../../domain/adminOrderLifecycle.js'
 import {
   ADMIN_ORDER_FILTERS,
@@ -114,6 +115,7 @@ function AdminOrderListPage() {
                       <th scope="col">Total</th>
                       <th scope="col">Itens</th>
                       <th scope="col">Data</th>
+                      <th scope="col">Ação</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -132,6 +134,7 @@ function AdminOrderListPage() {
                         </td>
                         <td>{formatAdminOrderItemCount(order.itemCount)}</td>
                         <td>{formatAdminOrderDate(order.createdAt)}</td>
+                        <td><Link className="admin-edit-link" to={`/admin/orders/${order.id}`}>Abrir</Link></td>
                       </tr>
                     ))}
                   </tbody>

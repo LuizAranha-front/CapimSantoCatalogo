@@ -8,6 +8,7 @@ import ProductListPage from './pages/admin/ProductListPage'
 import CloudProductCreatePage from './pages/admin/CloudProductCreatePage'
 import CloudProductEditPage from './pages/admin/CloudProductEditPage'
 import AdminOrderListPage from './pages/admin/AdminOrderListPage'
+import AdminOrderDetailPage from './pages/admin/AdminOrderDetailPage'
 import AdminLoginPage from './pages/admin/AdminLoginPage'
 import AdminUnauthorizedPage from './pages/admin/AdminUnauthorizedPage'
 import { useCatalog } from './context/CatalogContext'
@@ -325,6 +326,7 @@ function App() {
               <Route path="/admin/products/new" element={<CloudProductCreatePage />} />
               <Route path="/admin/products/:id" element={<CloudProductEditPage />} />
               <Route path="/admin/orders" element={<AdminOrderListPage />} />
+              <Route path="/admin/orders/:id" element={<AdminOrderDetailPage />} />
             </Route>
             <Route path="/admin/login" element={<AdminLoginPage />} />
             <Route path="/admin/mfa/setup" element={<Navigate to="/admin/login" replace />} />

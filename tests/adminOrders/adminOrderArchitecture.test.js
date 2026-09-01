@@ -25,10 +25,10 @@ test('boundary usa somente RPCs api e não acessa tabelas privadas ou service ro
   assert.doesNotMatch(source, /console\./)
 })
 
-test('rota de lista está sob o guard e B2 não cria rota de detalhe', async () => {
+test('rotas de lista e detalhe estão sob o mesmo guard', async () => {
   const app = await readFile(new URL('src/App.jsx', root), 'utf8')
   assert.match(app, /<Route element=\{<AdminRouteGuard \/>\}>[\s\S]*path="\/admin\/orders"/)
-  assert.doesNotMatch(app, /path="\/admin\/orders\/:id"/)
+  assert.match(app, /<Route element=\{<AdminRouteGuard \/>\}>[\s\S]*path="\/admin\/orders\/:id"/)
 })
 
 test('página e controller de lista não acessam detail, lifecycle, Supabase ou PII', async () => {
@@ -45,7 +45,7 @@ test('página e controller de lista não acessam detail, lifecycle, Supabase ou 
   }
 })
 
-test('listagem mantém navegação, sem ação quebrada, e semântica responsiva acessível', async () => {
+test('listagem mantém navegação, ação de detalhe e semântica responsiva acessível', async () => {
   const [page, productPage, navigation, hook, css] = await Promise.all([
     readFile(new URL('src/pages/admin/AdminOrderListPage.jsx', root), 'utf8'),
     readFile(new URL('src/pages/admin/ProductListPage.jsx', root), 'utf8'),
@@ -58,7 +58,7 @@ test('listagem mantém navegação, sem ação quebrada, e semântica responsiva
   assert.match(navigation, /aria-current=/)
   assert.match(page, /<table[\s\S]*<thead>[\s\S]*scope="col"/)
   assert.match(page, /aria-pressed=/)
-  assert.doesNotMatch(page, />Abrir<|\/admin\/orders\/\$\{/)
+  assert.match(page, />Abrir<|\/admin\/orders\/\$\{/)
   assert.match(css, /\.admin-table-scroll\s*\{[\s\S]*overflow-x: auto;/)
   assert.match(hook, /controller\.cancelPending\(\)/)
   assert.doesNotMatch(hook, /controller\.dispose\(\)/)

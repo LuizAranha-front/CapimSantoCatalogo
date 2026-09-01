@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+
+const pageUrl = new URL('../../src/pages/admin/AdminOrderDetailPage.jsx', import.meta.url)
+
+test('detail usa controller/repository indiretamente e não acessa Supabase, private ou storage', async () => {
+  const source = await readFile(pageUrl, 'utf8')
+  assert.match(source, /useAdminOrderDetail/)
+  assert.match(source, /getAdminOrderLifecycleActions\(order\.status\)/)
+  assert.doesNotMatch(source, /supabaseClient|\.rpc\(|\.from\(|private\.|localStorage|sessionStorage|console\./)
+  assert.doesNotMatch(source, /inventoryQuantity/)
+})
+
+test('detail mostra snapshots operacionais, confirmação inline e feedback remoto', async () => {
+  const source = await readFile(pageUrl, 'utf8')
+  for (const expected of [
+    'order.orderCode', 'order.totalCents', 'order.customer.name', 'order.customer.phone',
+    'order.fulfillment.street', 'order.fulfillment.number', 'order.fulfillment.neighborhood',
+    'item.selectionPriceCents', 'item.lineTotalCents', 'item.weightGrams',
+    'A alteração pode ter sido salva', 'Atualizar', 'Voltar para pedidos',
+  ]) assert.match(source, new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  assert.doesNotMatch(source, /window\.confirm/)
+})
