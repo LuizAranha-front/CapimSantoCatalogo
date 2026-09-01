@@ -1,15 +1,12 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCatalog } from '../context/CatalogContext'
 import { useCart } from '../context/CartContext'
 import { useInventory } from '../context/InventoryContext'
-import { WHATSAPP_STORE_CONFIG } from '../config/whatsapp'
 import {
   canAddCartSelection,
   getCartInventoryIssues,
 } from '../domain/cartInventory'
 import { isProductPurchasable } from '../domain/productAvailability'
-import { buildCartMessage } from '../utils/cartMessage'
 import { formatCurrencyFromCents } from '../utils/currency'
 
 function CartPage() {
@@ -38,11 +35,6 @@ function CartPage() {
     reloadInventory,
     getInventoryRecord,
   } = useInventory()
-  const [orderNote, setOrderNote] = useState('')
-
-  const hasPhone = Boolean(
-    WHATSAPP_STORE_CONFIG.phone && String(WHATSAPP_STORE_CONFIG.phone).trim(),
-  )
   const dataReady =
     isCatalogReady &&
     !isCatalogLoading &&
@@ -90,33 +82,6 @@ function CartPage() {
       !isProductPurchasable(product, getInventoryRecord(item.productId))
     )
   })
-
-  const handleFinalizeWhatsApp = () => {
-    if (
-      cartItems.length === 0 ||
-      !dataReady ||
-      !hasPhone ||
-      hasUnpurchasableItems ||
-      hasInventoryIssues
-    ) {
-      return
-    }
-
-    const message = buildCartMessage(
-      cartItems,
-      products,
-      orderNote,
-      cartTotalCents,
-    )
-    const phone = String(WHATSAPP_STORE_CONFIG.phone).trim().replace(/\D/g, '')
-
-    if (!phone) {
-      return
-    }
-
-    const whatsappUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
-    window.open(whatsappUrl, '_blank', 'noopener,noreferrer')
-  }
 
   return (
     <main className="cart-page">
@@ -279,23 +244,7 @@ function CartPage() {
             })}
 
             <section className="checkout-panel">
-              <label className="order-notes-label" htmlFor="order-notes">
-                Observações do pedido
-              </label>
-              <textarea
-                id="order-notes"
-                className="order-notes-textarea"
-                placeholder="Ex.: Separar os produtos em embalagens individuais"
-                value={orderNote}
-                onChange={(event) => setOrderNote(event.target.value)}
-              />
-
               <div className="whatsapp-action-block">
-                {!hasPhone && (
-                  <span className="whatsapp-config-warning">
-                    WhatsApp da loja ainda não configurado.
-                  </span>
-                )}
                 {hasUnpurchasableItems && (
                   <p className="cart-availability-warning">
                     Há produtos indisponíveis no carrinho. Remova-os ou ajuste o
@@ -313,20 +262,15 @@ function CartPage() {
                     {cartActionError}
                   </p>
                 )}
-                <button
-                  type="button"
-                  className="whatsapp-button"
-                  onClick={handleFinalizeWhatsApp}
-                  disabled={
-                    cartItems.length === 0 ||
-                    !dataReady ||
-                    !hasPhone ||
-                    hasUnpurchasableItems ||
-                    hasInventoryIssues
-                  }
-                >
-                  Finalizar pedido pelo WhatsApp
-                </button>
+                {!dataReady || hasUnpurchasableItems || hasInventoryIssues ? (
+                  <button className="whatsapp-button" type="button" disabled>
+                    Ir para checkout
+                  </button>
+                ) : (
+                  <Link className="whatsapp-button" to="/checkout">
+                    Ir para checkout
+                  </Link>
+                )}
               </div>
             </section>
           </div>

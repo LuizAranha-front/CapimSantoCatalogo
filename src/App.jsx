@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import './App.css'
 import ProductDetail from './pages/ProductDetail'
 import CartPage from './pages/CartPage'
+import CheckoutPage from './pages/CheckoutPage'
 import ProductListPage from './pages/admin/ProductListPage'
 import CloudProductCreatePage from './pages/admin/CloudProductCreatePage'
 import CloudProductEditPage from './pages/admin/CloudProductEditPage'
@@ -317,6 +318,7 @@ function App() {
             <Route path="/" element={<CatalogPage />} />
             <Route path="/produto/:slug" element={<ProductDetail />} />
             <Route path="/carrinho" element={<CartPage />} />
+            <Route path="/checkout" element={<CheckoutPage />} />
             <Route element={<AdminRouteGuard />}>
               <Route path="/admin/products" element={<ProductListPage />} />
               <Route path="/admin/products/new" element={<CloudProductCreatePage />} />

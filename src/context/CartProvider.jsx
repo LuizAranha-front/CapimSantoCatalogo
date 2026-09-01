@@ -63,6 +63,9 @@ function cartReducer(state, action) {
       return state.filter((item) => item.itemKey !== itemKey)
     }
 
+    case 'CLEAR_CART':
+      return []
+
     case 'HYDRATE':
       return action.payload.items
 
@@ -233,6 +236,11 @@ export function CartProvider({ children }) {
     setCartActionError('')
   }
 
+  const clearCart = () => {
+    dispatch({ type: 'CLEAR_CART' })
+    setCartActionError('')
+  }
+
   const cartTotalQuantity = cartItems.reduce(
     (sum, item) => sum + item.quantity,
     0,
@@ -249,6 +257,7 @@ export function CartProvider({ children }) {
     increaseQuantity,
     decreaseQuantity,
     removeItem,
+    clearCart,
     cartTotalQuantity,
     cartTotalCents,
     cartActionError,

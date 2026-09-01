@@ -147,6 +147,18 @@ test('save unit omite peso e campos derivados', () => {
   })
 })
 
+test('persistir carrinho limpo repetidamente grava somente [] na chave do carrinho', () => {
+  withStorage(null, (writes) => {
+    saveCartItems([])
+    saveCartItems([])
+    assert.deepEqual(writes, [
+      [CART_STORAGE_KEY, '[]'],
+      [CART_STORAGE_KEY, '[]'],
+    ])
+    assert.equal(writes.some(([key]) => key === 'capimSantoCatalog' || key === 'capimSantoInventory'), false)
+  })
+})
+
 test('preço é recalculado do Product Cloud atual', () => {
   const [item] = reconcileCartItems([bulkEntry()], [bulkProduct()])
   assert.equal(item.unitPriceCents, 1400)
