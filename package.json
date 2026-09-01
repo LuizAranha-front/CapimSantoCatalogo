@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "test:auth": "node --test tests/auth/*.test.js",
     "test:admin-catalog": "node --test tests/adminCatalog/*.test.js",
+    "test:admin-orders": "node --test tests/adminOrders/*.test.js",
     "test:public-catalog": "node --test tests/publicCatalog/*.test.js",
     "test:cart": "node --test tests/cart/*.test.js",
     "test:orders": "node --test tests/order/*.test.js",

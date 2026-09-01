@@ -97,7 +97,10 @@ test('admin confirmado permanece ADMIN durante revalidation não bloqueante', ()
 })
 
 test('return path aceita somente as rotas administrativas aprovadas', () => {
-  for (const safePath of ['/admin/products', '/admin/products/new', '/admin/products/5']) {
+  for (const safePath of [
+    '/admin/products', '/admin/products/new', '/admin/products/5',
+    '/admin/orders', '/admin/orders/1', '/admin/orders/999',
+  ]) {
     assert.equal(getSafeAdminReturnPath(safePath), safePath)
   }
 })
@@ -105,7 +108,8 @@ test('return path aceita somente as rotas administrativas aprovadas', () => {
 test('return path rejeita rotas MFA, URLs externas e formatos inválidos', () => {
   for (const unsafePath of [
     '/admin/mfa', '/admin/mfa/setup', '/admin/products/0', '/admin/products/abc',
-    '/admin/products/5/extra', '/admin/login', 'https://evil.example', '//evil.example',
+    '/admin/products/5/extra', '/admin/orders/0', '/admin/orders/-1', '/admin/orders/foo',
+    '/admin/orders/1/extra', '/admin/login', 'https://evil.example', '//evil.example',
     'javascript:alert(1)', 'admin/products/5', undefined, null,
   ]) {
     assert.equal(getSafeAdminReturnPath(unsafePath), DEFAULT_ADMIN_RETURN_PATH)
