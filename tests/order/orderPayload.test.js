@@ -39,7 +39,7 @@ test('pickup omite endereço, notes vazio e todos os campos derivados', () => {
 
 test('delivery normaliza endereço e inclui somente complement e notes com conteúdo', () => {
   const material = buildOrderMaterial({
-    customer: { name: 'A', phone: '12345678' }, cartItems,
+    customer: { name: 'A', phone: '88998419885' }, cartItems,
     fulfillment: { type: 'delivery', street: ' Rua A ', number: ' 10 ', neighborhood: ' Centro ', complement: ' Casa ' },
     notes: ' Sem cebola ',
   })
@@ -49,7 +49,7 @@ test('delivery normaliza endereço e inclui somente complement e notes com conte
 
 test('delivery omite complement vazio e unit omite fisicamente weightGrams', () => {
   const material = buildOrderMaterial({
-    customer: { name: 'A', phone: '12345678' }, cartItems: [cartItems[1]],
+    customer: { name: 'A', phone: '88998419885' }, cartItems: [cartItems[1]],
     fulfillment: { type: 'delivery', street: 'A', number: '1', neighborhood: 'B', complement: ' ' },
   })
   assert.equal(Object.hasOwn(material.fulfillment, 'complement'), false)
@@ -57,7 +57,7 @@ test('delivery omite complement vazio e unit omite fisicamente weightGrams', () 
 })
 
 test('fingerprint é determinístico e não contém idempotency key', () => {
-  const material = buildOrderMaterial({ customer: { name: 'A', phone: '12345678' }, fulfillment: { type: 'pickup' }, cartItems })
+  const material = buildOrderMaterial({ customer: { name: 'A', phone: '88998419885' }, fulfillment: { type: 'pickup' }, cartItems })
   assert.equal(fingerprintOrderMaterial(material), fingerprintOrderMaterial(structuredClone(material)))
   assert.doesNotMatch(fingerprintOrderMaterial(material), /idempotency/i)
 })
@@ -69,6 +69,6 @@ test('UUID usa somente crypto.randomUUID injetável', () => {
 
 test('validações estruturais rápidas rejeitam customer, fulfillment e items inválidos', () => {
   assert.throws(() => buildOrderMaterial({}), (error) => error.code === 'INVALID_CHECKOUT_INPUT')
-  assert.throws(() => buildOrderMaterial({ customer: { name: 'A', phone: '12345678' }, fulfillment: { type: 'other' }, cartItems }), (error) => error.code === 'INVALID_FULFILLMENT')
+  assert.throws(() => buildOrderMaterial({ customer: { name: 'A', phone: '88998419885' }, fulfillment: { type: 'other' }, cartItems }), (error) => error.code === 'INVALID_FULFILLMENT')
   assert.throws(() => mapCartItemsToOrderItems([]), (error) => error.code === 'EMPTY_ORDER_ITEMS')
 })

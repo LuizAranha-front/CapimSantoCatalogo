@@ -5,6 +5,7 @@ import { useCatalog } from '../context/CatalogContext'
 import { useCart } from '../context/CartContext'
 import { useInventory } from '../context/InventoryContext'
 import { getCartInventoryIssues } from '../domain/cartInventory'
+import { normalizeBrazilianPhone } from '../domain/brazilianPhone'
 import { isProductPurchasable } from '../domain/productAvailability'
 import { getOrderRepository } from '../repositories'
 import { createCheckoutController } from '../services/checkoutController'
@@ -148,6 +149,13 @@ function CheckoutPage() {
       setErrorMessage('Preencha nome, telefone e escolha a forma de recebimento.')
       return
     }
+    let canonicalPhone
+    try {
+      canonicalPhone = normalizeBrazilianPhone(form.phone)
+    } catch {
+      setErrorMessage('Informe um telefone válido com DDD.')
+      return
+    }
     if (form.fulfillmentType === 'delivery' &&
         (!form.street.trim() || !form.number.trim() || !form.neighborhood.trim())) {
       setErrorMessage('Preencha rua/avenida, número e bairro para entrega.')
@@ -167,7 +175,7 @@ function CheckoutPage() {
     try {
       const submission = await getSubmission()
       await submission.submit({
-        customer: { name: form.name, phone: form.phone },
+        customer: { name: form.name, phone: canonicalPhone },
         fulfillment,
         cartItems,
         notes: form.notes,
@@ -224,7 +232,7 @@ function CheckoutPage() {
             <label className="checkout-field" htmlFor="checkout-name">Nome *</label>
             <input id="checkout-name" autoComplete="name" value={form.name} onChange={updateField('name')} required />
             <label className="checkout-field" htmlFor="checkout-phone">Telefone *</label>
-            <input id="checkout-phone" type="tel" autoComplete="tel" value={form.phone} onChange={updateField('phone')} required />
+            <input id="checkout-phone" type="tel" inputMode="tel" autoComplete="tel" value={form.phone} onChange={updateField('phone')} required />
           </fieldset>
           <fieldset disabled={disabled}>
             <legend>Forma de recebimento *</legend>

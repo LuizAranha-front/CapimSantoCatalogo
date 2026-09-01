@@ -1,3 +1,5 @@
+import { normalizeBrazilianPhone } from './brazilianPhone.js'
+
 export class OrderPayloadError extends Error {
   constructor(code, message) {
     super(message)
@@ -50,7 +52,7 @@ export function buildOrderMaterial(input) {
 
   const customer = {
     name: normalizeRequiredText(input.customer?.name),
-    phone: normalizeRequiredText(input.customer?.phone),
+    phone: normalizeBrazilianPhone(input.customer?.phone),
   }
   let fulfillment
 

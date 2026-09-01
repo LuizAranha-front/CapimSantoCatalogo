@@ -3,7 +3,7 @@ import test from 'node:test'
 import { CheckoutController } from '../../src/services/checkoutController.js'
 
 const input = (quantity = 1) => ({
-  customer: { name: 'A', phone: '12345678' }, fulfillment: { type: 'pickup' },
+  customer: { name: 'A', phone: '88998419885' }, fulfillment: { type: 'pickup' },
   cartItems: [{ productId: 1, saleType: 'unit', quantity }],
 })
 const order = { orderCode: 'order-1' }
@@ -61,4 +61,17 @@ test('reset explícito inicia nova tentativa e não existe CartProvider', async 
   await controller.submit(input()); controller.resetAttempt(); await controller.submit(input())
   assert.deepEqual(payloads.map((payload) => payload.idempotencyKey), ['K1', 'K2'])
   assert.equal(Object.hasOwn(controller, 'cart'), false)
+})
+
+test('telefone brasileiro inválido bloqueia antes do repository', () => {
+  let calls = 0
+  const controller = new CheckoutController({
+    generateIdempotencyKey: () => 'K1',
+    orderRepository: { async createOrder() { calls += 1; return order } },
+  })
+  assert.throws(
+    () => controller.submit({ ...input(), customer: { name: 'A', phone: '9898419885' } }),
+    (error) => error.code === 'INVALID_CUSTOMER',
+  )
+  assert.equal(calls, 0)
 })
