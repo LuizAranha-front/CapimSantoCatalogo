@@ -21,12 +21,21 @@ test('rejeita número encontrado no smoke e estruturas inválidas', () => {
   const invalidPhones = [
     '9898419885', '8898419885', '8812345678', '88098419885', '123',
     'texto', 'abc88998419885', '88998419885xyz', '08998419885',
-    '+54 88 99841-9885', '++55 88998419885',
+    '+54 88 99841-9885', '++55 88998419885', '98999999999',
+    '88888888888', '8833333333', '20998419885',
   ]
   for (const phone of invalidPhones) {
     assert.equal(isValidBrazilianPhone(phone), false, phone)
     assert.throws(() => normalizeBrazilianPhone(phone), (error) => error.code === 'INVALID_CUSTOMER')
   }
+})
+
+test('aceita DDD real e rejeita DDD numericamente plausível inexistente', () => {
+  assert.equal(normalizeBrazilianPhone('88984198855'), '88984198855')
+  assert.throws(
+    () => normalizeBrazilianPhone('20984198855'),
+    (error) => error.code === 'INVALID_CUSTOMER',
+  )
 })
 
 test('payload envia telefone canônico e equaliza material entre formatos', () => {

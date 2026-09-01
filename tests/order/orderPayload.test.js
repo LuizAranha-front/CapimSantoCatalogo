@@ -22,12 +22,12 @@ test('cart runtime vira somente a whitelist de items do RPC', () => {
 
 test('pickup omite endereço, notes vazio e todos os campos derivados', () => {
   const payload = buildOrderPayload({
-    customer: { name: ' Cliente ', phone: ' 85999999999 ' },
+    customer: { name: ' Cliente ', phone: ' 85984198855 ' },
     fulfillment: { type: 'pickup', street: 'não enviar' }, cartItems, notes: '  ',
   }, 'key-1')
   assert.deepEqual(payload, {
     idempotencyKey: 'key-1',
-    customer: { name: 'Cliente', phone: '85999999999' },
+    customer: { name: 'Cliente', phone: '85984198855' },
     fulfillment: { type: 'pickup' },
     items: [
       { productId: 1, saleType: 'bulk', weightGrams: 250, quantity: 2 },

@@ -1152,6 +1152,36 @@
   align-items: start;
 }
 
+.checkout-review-before-submit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 24px;
+  align-items: start;
+}
+
+.checkout-review-details {
+  display: grid;
+  gap: 24px;
+}
+
+.checkout-review-details section h2 {
+  margin: 0;
+  color: #244720;
+  font-size: 1rem;
+}
+
+.checkout-review-details section > p {
+  margin-bottom: 0;
+  color: #405c38;
+  white-space: pre-wrap;
+}
+
+.checkout-review-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .checkout-form-card,
 .checkout-review-card,
 .checkout-success {
@@ -1291,7 +1321,8 @@
 }
 
 @media (max-width: 800px) {
-  .checkout-layout {
+  .checkout-layout,
+  .checkout-review-before-submit {
     grid-template-columns: 1fr;
   }
 

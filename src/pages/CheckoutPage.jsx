@@ -5,7 +5,8 @@ import { useCatalog } from '../context/CatalogContext'
 import { useCart } from '../context/CartContext'
 import { useInventory } from '../context/InventoryContext'
 import { getCartInventoryIssues } from '../domain/cartInventory'
-import { normalizeBrazilianPhone } from '../domain/brazilianPhone'
+import { BrazilianPhoneError } from '../domain/brazilianPhone'
+import { createCheckoutReviewInput } from '../domain/checkoutReview'
 import { isProductPurchasable } from '../domain/productAvailability'
 import { getOrderRepository } from '../repositories'
 import { createCheckoutController } from '../services/checkoutController'
@@ -101,8 +102,9 @@ function CheckoutPage() {
   const [form, setForm] = useState({
     name: '', phone: '', fulfillmentType: '', street: '', number: '', neighborhood: '', complement: '', notes: '',
   })
-  const [status, setStatus] = useState('FORM')
+  const [status, setStatus] = useState('EDIT')
   const [errorMessage, setErrorMessage] = useState('')
+  const [reviewInput, setReviewInput] = useState(null)
   const [order, setOrder] = useState(null)
   const sessionPromiseRef = useRef(null)
   const submittingRef = useRef(false)
@@ -142,51 +144,46 @@ function CheckoutPage() {
     setErrorMessage('')
   }
 
-  const handleSubmit = async (event) => {
+  const handleReview = (event) => {
     event.preventDefault()
-    if (submittingRef.current || !canSubmit) return
-    if (!form.name.trim() || !form.phone.trim() || !form.fulfillmentType) {
-      setErrorMessage('Preencha nome, telefone e escolha a forma de recebimento.')
-      return
-    }
-    let canonicalPhone
+    if (!canSubmit) return
+
     try {
-      canonicalPhone = normalizeBrazilianPhone(form.phone)
-    } catch {
-      setErrorMessage('Informe um telefone válido com DDD.')
-      return
+      setReviewInput(createCheckoutReviewInput(form, cartItems))
+      setErrorMessage('')
+      setStatus('REVIEW')
+    } catch (error) {
+      setErrorMessage(
+        error instanceof BrazilianPhoneError
+          ? 'Informe um telefone válido com DDD.'
+          : error.message,
+      )
     }
-    if (form.fulfillmentType === 'delivery' &&
-        (!form.street.trim() || !form.number.trim() || !form.neighborhood.trim())) {
-      setErrorMessage('Preencha rua/avenida, número e bairro para entrega.')
-      return
-    }
+  }
+
+  const handleBackToEdit = () => {
+    if (submittingRef.current) return
+    setStatus('EDIT')
+    setErrorMessage('')
+  }
+
+  const handleSubmit = async () => {
+    if (submittingRef.current || !canSubmit || !reviewInput) return
 
     submittingRef.current = true
     setStatus('SUBMITTING')
     setErrorMessage('')
-    const fulfillment = form.fulfillmentType === 'pickup'
-      ? { type: 'pickup' }
-      : {
-          type: 'delivery', street: form.street, number: form.number,
-          neighborhood: form.neighborhood, complement: form.complement,
-        }
 
     try {
       const submission = await getSubmission()
-      await submission.submit({
-        customer: { name: form.name, phone: canonicalPhone },
-        fulfillment,
-        cartItems,
-        notes: form.notes,
-      }, {
+      await submission.submit(reviewInput, {
         storeOrder: setOrder,
         clearCart,
       })
       setStatus('SUCCESS')
     } catch (error) {
       setErrorMessage(getCheckoutErrorMessage(error))
-      setStatus('ERROR')
+      setStatus('REVIEW')
     } finally {
       submittingRef.current = false
     }
@@ -203,11 +200,12 @@ function CheckoutPage() {
     )
   }
 
-  if (cartItems.length === 0) {
+  if (cartItems.length === 0 && !reviewInput) {
     return (
       <main className="checkout-page"><section className="cart-empty">
         <h1>Não há itens para finalizar.</h1>
-        <p>Se uma solicitação acabou de ser enviada, ela não pode ser recuperada após atualizar esta página.</p>
+        <p>Esta página não mantém os dados da solicitação após ser atualizada.</p>
+        <p>Se você já enviou a solicitação, ela continua registrada na loja.</p>
         <Link className="primary-button" to="/">Voltar ao catálogo</Link>
       </section></main>
     )
@@ -219,13 +217,76 @@ function CheckoutPage() {
   }))
   const disabled = status === 'SUBMITTING'
 
+  if (reviewInput && (status === 'REVIEW' || status === 'SUBMITTING')) {
+    const reviewItems = reviewInput.cartItems.map((item) => ({
+      ...item,
+      productName: getProductById(item.productId)?.name ?? 'Produto indisponível',
+    }))
+    const reviewTotalCents = reviewInput.cartItems.reduce(
+      (total, item) => total + item.quantity * item.unitPriceCents,
+      0,
+    )
+
+    return (
+      <main className="checkout-page">
+        <header className="cart-page-header">
+          <div><h1>Revisar solicitação</h1><p className="cart-subtitle">Confira os dados antes do envio</p></div>
+          {!disabled && <Link className="continue-shopping-link" to="/carrinho">Voltar ao carrinho</Link>}
+        </header>
+        <section className="checkout-review-before-submit">
+          <div className="checkout-form-card checkout-review-details">
+            <section>
+              <h2>Dados do cliente</h2>
+              <dl className="checkout-order-data">
+                <div><dt>Nome</dt><dd>{reviewInput.customer.name}</dd></div>
+                <div><dt>Telefone</dt><dd>{reviewInput.customer.phone}</dd></div>
+              </dl>
+            </section>
+            <section>
+              <h2>Forma de recebimento</h2>
+              <dl className="checkout-order-data">
+                <div><dt>Tipo</dt><dd>{reviewInput.fulfillment.type === 'pickup' ? 'Retirada' : 'Entrega'}</dd></div>
+                {reviewInput.fulfillment.type === 'delivery' && (
+                  <>
+                    <div><dt>Rua/Avenida</dt><dd>{reviewInput.fulfillment.street}</dd></div>
+                    <div><dt>Número</dt><dd>{reviewInput.fulfillment.number}</dd></div>
+                    <div><dt>Bairro</dt><dd>{reviewInput.fulfillment.neighborhood}</dd></div>
+                    {reviewInput.fulfillment.complement && <div><dt>Complemento</dt><dd>{reviewInput.fulfillment.complement}</dd></div>}
+                  </>
+                )}
+              </dl>
+            </section>
+            {reviewInput.notes && (
+              <section><h2>Observações</h2><p>{reviewInput.notes}</p></section>
+            )}
+          </div>
+          <aside className="checkout-review-card">
+            <h2>Pedido</h2>
+            <p className="checkout-preview-note">O valor final será validado pela loja no envio da solicitação.</p>
+            <OrderItems items={reviewItems} />
+            <div className="checkout-server-total"><span>Total atual</span><strong>{formatCurrencyFromCents(reviewTotalCents)}</strong></div>
+            {errorMessage && <p className="cart-availability-warning" role="alert">{errorMessage}</p>}
+            <div className="checkout-review-actions">
+              <button className="continue-shopping-link" type="button" onClick={handleBackToEdit} disabled={disabled}>
+                Voltar e corrigir
+              </button>
+              <button className="whatsapp-button" type="button" onClick={handleSubmit} disabled={disabled || !canSubmit}>
+                {disabled ? 'Enviando solicitação...' : 'Confirmar e enviar solicitação'}
+              </button>
+            </div>
+          </aside>
+        </section>
+      </main>
+    )
+  }
+
   return (
     <main className="checkout-page">
       <header className="cart-page-header">
         <div><h1>Checkout</h1><p className="cart-subtitle">Revise e envie sua solicitação</p></div>
         <Link className="continue-shopping-link" to="/carrinho">Voltar ao carrinho</Link>
       </header>
-      <form className="checkout-layout" onSubmit={handleSubmit}>
+      <form className="checkout-layout" onSubmit={handleReview}>
         <div className="checkout-form-card">
           <fieldset disabled={disabled}>
             <legend>Seus dados</legend>
@@ -269,7 +330,7 @@ function CheckoutPage() {
           )}
           {errorMessage && <p className="cart-availability-warning" role="alert">{errorMessage}</p>}
           <button className="whatsapp-button" type="submit" disabled={!canSubmit || disabled}>
-            {disabled ? 'Enviando solicitação...' : 'Enviar solicitação'}
+            Revisar solicitação
           </button>
         </aside>
       </form>

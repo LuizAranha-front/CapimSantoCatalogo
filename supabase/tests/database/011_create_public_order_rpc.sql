@@ -46,7 +46,7 @@ select ok(not has_table_privilege('authenticated', 'private.order_items', 'inser
 create temporary table pickup_result as
 select api.create_order($json${
   "idempotencyKey":"11000000-0000-0000-0000-000000000001",
-  "customer":{"name":"  Cliente Teste  ","phone":" 85999999999 "},
+  "customer":{"name":"  Cliente Teste  ","phone":" 85984198855 "},
   "fulfillment":{"type":"pickup"},
   "items":[
     {"productId":910001,"saleType":"bulk","weightGrams":50,"quantity":2},
@@ -59,7 +59,7 @@ select api.create_order($json${
 select is((select response->>'status' from pickup_result), 'pending', 'pickup is pending');
 select is((select response->>'totalCents' from pickup_result), '4568', 'server prices and sums pickup');
 select is((select response#>>'{customer,name}' from pickup_result), 'Cliente Teste', 'customer name trimmed');
-select is((select response#>>'{customer,phone}' from pickup_result), '85999999999', 'phone trimmed without commercial rewriting');
+select is((select response#>>'{customer,phone}' from pickup_result), '85984198855', 'phone trimmed without commercial rewriting');
 select is((select response->'notes' from pickup_result), 'null'::jsonb, 'whitespace notes normalize to null');
 select is((select jsonb_array_length(response->'items') from pickup_result), 2, 'equivalent bulk selections consolidated');
 select is((select response#>>'{items,0,quantity}' from pickup_result), '3', 'duplicate quantities summed');
@@ -74,14 +74,14 @@ select is((select version from private.inventory where product_id=910001), 1::bi
 select is((select count(*) from private.audit_log where action='order.create'), 1::bigint, 'one create audit');
 select is((select actor_user_id from private.audit_log where action='order.create'), null, 'guest audit has no actor');
 select is((select after_data->>'itemCount' from private.audit_log where action='order.create'), '2', 'audit contains approved item count');
-select ok(not ((select after_data from private.audit_log where action='order.create')::text ~ 'Cliente Teste|85999999999'), 'audit excludes customer PII');
+select ok(not ((select after_data from private.audit_log where action='order.create')::text ~ 'Cliente Teste|85984198855'), 'audit excludes customer PII');
 select ok(not ((select response from pickup_result) ?| array['id','requestHash','version','inventory','audit']), 'response excludes root internals');
 select ok(not ((select response#>'{items,0}' from pickup_result) ?| array['productSku','inventoryQuantity','inventoryTrackingMode']), 'response items exclude internals');
 
 create temporary table replay_result as
 select api.create_order($json${
   "idempotencyKey":"11000000-0000-0000-0000-000000000001",
-  "customer":{"name":"Cliente Teste","phone":"85999999999"},
+  "customer":{"name":"Cliente Teste","phone":"85984198855"},
   "fulfillment":{"type":"pickup"},
   "items":[
     {"productId":910001,"saleType":"bulk","weightGrams":50,"quantity":3},
@@ -93,14 +93,14 @@ select is((select count(*) from private.orders), 1::bigint, 'replay creates no o
 select is((select count(*) from private.order_items), 2::bigint, 'replay creates no items');
 select is((select count(*) from private.audit_log where action='order.create'), 1::bigint, 'replay creates no audit');
 select throws_ok(
-  $$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000001","customer":{"name":"Other","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":1}]}'::jsonb)$$,
+  $$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000001","customer":{"name":"Other","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":1}]}'::jsonb)$$,
   '22023', 'IDEMPOTENCY_KEY_REUSED', 'same key with different material is rejected'
 );
 
 create temporary table delivery_result as
 select api.create_order($json${
   "idempotencyKey":"11000000-0000-0000-0000-000000000002",
-  "customer":{"name":"Delivery Test","phone":"85988888888"},
+  "customer":{"name":"Delivery Test","phone":"85984198856"},
   "fulfillment":{"type":"delivery","street":" Rua A ","number":" 10 ","neighborhood":" Centro ","complement":"  "},
   "items":[{"productId":910001,"saleType":"bulk","weightGrams":250,"quantity":1}],
   "notes":" Entregar teste "
@@ -116,7 +116,7 @@ select is((select available_quantity from private.inventory where product_id=910
 create temporary table pricing_result as
 select api.create_order($json${
   "idempotencyKey":"11000000-0000-0000-0000-000000000003",
-  "customer":{"name":"Pricing Test","phone":"85977777777"},
+  "customer":{"name":"Pricing Test","phone":"85984198857"},
   "fulfillment":{"type":"pickup"},
   "items":[
     {"productId":910001,"saleType":"bulk","weightGrams":100,"quantity":1},
@@ -132,30 +132,30 @@ select is((select response#>>'{items,3,selectionPriceCents}' from pricing_result
 select is((select response->>'totalCents' from pricing_result), '22450', 'multiple server-priced lines sum exactly');
 
 select throws_ok($$select api.create_order('{}'::jsonb)$$, '22023', 'INVALID_PAYLOAD', 'required root fields enforced');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000010","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[],"extra":1}'::jsonb)$$, '22023', 'UNKNOWN_FIELDS', 'root unknown key rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000011","customer":{"name":"A","phone":"85999999999","email":"x"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":1}]}'::jsonb)$$, '22023', 'UNKNOWN_FIELDS', 'customer unknown key rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000012","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup","street":"x"},"items":[{"productId":910002,"saleType":"unit","quantity":1}]}'::jsonb)$$, '22023', 'UNKNOWN_FIELDS', 'pickup address rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000013","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":1,"price":1}]}'::jsonb)$$, '22023', 'UNKNOWN_FIELDS', 'item price rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"bad","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":1}]}'::jsonb)$$, '22023', 'INVALID_PAYLOAD', 'invalid UUID rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000014","customer":{"name":" ","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":1}]}'::jsonb)$$, '22023', 'INVALID_CUSTOMER', 'empty name rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000010","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[],"extra":1}'::jsonb)$$, '22023', 'UNKNOWN_FIELDS', 'root unknown key rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000011","customer":{"name":"A","phone":"85984198855","email":"x"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":1}]}'::jsonb)$$, '22023', 'UNKNOWN_FIELDS', 'customer unknown key rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000012","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup","street":"x"},"items":[{"productId":910002,"saleType":"unit","quantity":1}]}'::jsonb)$$, '22023', 'UNKNOWN_FIELDS', 'pickup address rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000013","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":1,"price":1}]}'::jsonb)$$, '22023', 'UNKNOWN_FIELDS', 'item price rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"bad","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":1}]}'::jsonb)$$, '22023', 'INVALID_PAYLOAD', 'invalid UUID rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000014","customer":{"name":" ","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":1}]}'::jsonb)$$, '22023', 'INVALID_CUSTOMER', 'empty name rejected');
 select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000015","customer":{"name":"A","phone":"123"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":1}]}'::jsonb)$$, '22023', 'INVALID_CUSTOMER', 'short phone rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000016","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"delivery","street":"A","number":"1"},"items":[{"productId":910002,"saleType":"unit","quantity":1}]}'::jsonb)$$, '22023', 'INVALID_FULFILLMENT', 'incomplete delivery rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000017","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":999999,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'PRODUCT_NOT_FOUND', 'missing product rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000018","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910003,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'PRODUCT_NOT_PUBLIC', 'draft product rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000019","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910004,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'PRODUCT_NOT_PUBLIC', 'inactive product rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000020","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910005,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'PRODUCT_NOT_PUBLIC', 'archived product rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000021","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910006,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'PRODUCT_UNAVAILABLE', 'unavailable product rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000022","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"bulk","weightGrams":50,"quantity":1}]}'::jsonb)$$, 'P0001', 'SALE_TYPE_MISMATCH', 'sale type mismatch rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000023","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910007,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'INVALID_INVENTORY', 'missing inventory rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000024","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910008,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'INSUFFICIENT_STOCK', 'tracked zero rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000025","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910001,"saleType":"bulk","weightGrams":2050,"quantity":1}]}'::jsonb)$$, 'P0001', 'INSUFFICIENT_STOCK', 'tracked insufficient demand rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000026","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":0}]}'::jsonb)$$, '22023', 'ORDER_LIMIT_EXCEEDED', 'zero quantity rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000027","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":1.5}]}'::jsonb)$$, '22023', 'INVALID_ITEM', 'fractional quantity rejected');
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000028","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910001,"saleType":"bulk","weightGrams":75,"quantity":1}]}'::jsonb)$$, '22023', 'INVALID_ITEM', 'invalid bulk step rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000016","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"delivery","street":"A","number":"1"},"items":[{"productId":910002,"saleType":"unit","quantity":1}]}'::jsonb)$$, '22023', 'INVALID_FULFILLMENT', 'incomplete delivery rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000017","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":999999,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'PRODUCT_NOT_FOUND', 'missing product rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000018","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910003,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'PRODUCT_NOT_PUBLIC', 'draft product rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000019","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910004,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'PRODUCT_NOT_PUBLIC', 'inactive product rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000020","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910005,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'PRODUCT_NOT_PUBLIC', 'archived product rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000021","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910006,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'PRODUCT_UNAVAILABLE', 'unavailable product rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000022","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"bulk","weightGrams":50,"quantity":1}]}'::jsonb)$$, 'P0001', 'SALE_TYPE_MISMATCH', 'sale type mismatch rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000023","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910007,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'INVALID_INVENTORY', 'missing inventory rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000024","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910008,"saleType":"unit","quantity":1}]}'::jsonb)$$, 'P0001', 'INSUFFICIENT_STOCK', 'tracked zero rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000025","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910001,"saleType":"bulk","weightGrams":2050,"quantity":1}]}'::jsonb)$$, 'P0001', 'INSUFFICIENT_STOCK', 'tracked insufficient demand rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000026","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":0}]}'::jsonb)$$, '22023', 'ORDER_LIMIT_EXCEEDED', 'zero quantity rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000027","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910002,"saleType":"unit","quantity":1.5}]}'::jsonb)$$, '22023', 'INVALID_ITEM', 'fractional quantity rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000028","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910001,"saleType":"bulk","weightGrams":75,"quantity":1}]}'::jsonb)$$, '22023', 'INVALID_ITEM', 'invalid bulk step rejected');
 select throws_ok(
   $$select api.create_order(jsonb_build_object(
     'idempotencyKey','11000000-0000-0000-0000-000000000029',
-    'customer',jsonb_build_object('name','A','phone','85999999999'),
+    'customer',jsonb_build_object('name','A','phone','85984198855'),
     'fulfillment',jsonb_build_object('type','pickup'),
     'items',(select jsonb_agg(jsonb_build_object('productId',910002,'saleType','unit','quantity',1)) from generate_series(1,51))
   ))$$,
@@ -164,7 +164,7 @@ select throws_ok(
 select throws_ok(
   $$select api.create_order(jsonb_build_object(
     'idempotencyKey','11000000-0000-0000-0000-000000000030',
-    'customer',jsonb_build_object('name',repeat('N',121),'phone','85999999999'),
+    'customer',jsonb_build_object('name',repeat('N',121),'phone','85984198855'),
     'fulfillment',jsonb_build_object('type','pickup'),
     'items',jsonb_build_array(jsonb_build_object('productId',910002,'saleType','unit','quantity',1))
   ))$$,
@@ -182,7 +182,7 @@ select throws_ok(
 select throws_ok(
   $$select api.create_order(jsonb_build_object(
     'idempotencyKey','11000000-0000-0000-0000-000000000032',
-    'customer',jsonb_build_object('name','A','phone','85999999999'),
+    'customer',jsonb_build_object('name','A','phone','85984198855'),
     'fulfillment',jsonb_build_object('type','pickup'),
     'items',jsonb_build_array(jsonb_build_object('productId',910002,'saleType','unit','quantity',1)),
     'notes',repeat('X',501)
@@ -192,13 +192,13 @@ select throws_ok(
 select throws_ok(
   $$select api.create_order(jsonb_build_object(
     'idempotencyKey','11000000-0000-0000-0000-000000000033',
-    'customer',jsonb_build_object('name','A','phone','85999999999'),
+    'customer',jsonb_build_object('name','A','phone','85984198855'),
     'fulfillment',jsonb_build_object('type','delivery','street',repeat('S',161),'number','1','neighborhood','N'),
     'items',jsonb_build_array(jsonb_build_object('productId',910002,'saleType','unit','quantity',1))
   ))$$,
   '22023', 'INVALID_FULFILLMENT', 'long address rejected'
 );
-select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000034","customer":{"name":"A","phone":"85999999999"},"fulfillment":{"type":"pickup"},"items":[{"productId":910001,"saleType":"bulk","weightGrams":2147483600,"quantity":2}]}'::jsonb)$$, '22023', 'ORDER_LIMIT_EXCEEDED', 'inventory demand overflow rejected');
+select throws_ok($$select api.create_order('{"idempotencyKey":"11000000-0000-0000-0000-000000000034","customer":{"name":"A","phone":"85984198855"},"fulfillment":{"type":"pickup"},"items":[{"productId":910001,"saleType":"bulk","weightGrams":2147483600,"quantity":2}]}'::jsonb)$$, '22023', 'ORDER_LIMIT_EXCEEDED', 'inventory demand overflow rejected');
 
 select is((select count(*) from private.orders), 3::bigint, 'failed calls are atomic and create no orders');
 select is((select count(*) from private.audit_log where action='order.create'), 3::bigint, 'failed calls create no audits');
