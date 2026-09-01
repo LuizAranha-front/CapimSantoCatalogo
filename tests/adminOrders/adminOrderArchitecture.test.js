@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
 const root = new URL('../../', import.meta.url)
@@ -25,11 +25,41 @@ test('boundary usa somente RPCs api e não acessa tabelas privadas ou service ro
   assert.doesNotMatch(source, /console\./)
 })
 
-test('B1 não cria JSX, controller, hook ou rota administrativa', async () => {
-  const files = await readdir(new URL('src/', root), { recursive: true })
-  const orderFiles = files.filter((file) => /adminOrder/i.test(file))
-  assert.ok(orderFiles.length > 0)
-  assert.equal(orderFiles.some((file) => /\.jsx$|Controller|^hooks[\\/]/i.test(file)), false)
+test('rota de lista está sob o guard e B2 não cria rota de detalhe', async () => {
   const app = await readFile(new URL('src/App.jsx', root), 'utf8')
-  assert.doesNotMatch(app, /\/admin\/orders/)
+  assert.match(app, /<Route element=\{<AdminRouteGuard \/>\}>[\s\S]*path="\/admin\/orders"/)
+  assert.doesNotMatch(app, /path="\/admin\/orders\/:id"/)
+})
+
+test('página e controller de lista não acessam detail, lifecycle, Supabase ou PII', async () => {
+  const [page, controller] = await Promise.all([
+    readFile(new URL('src/pages/admin/AdminOrderListPage.jsx', root), 'utf8'),
+    readFile(new URL('src/services/adminOrderListController.js', root), 'utf8'),
+  ])
+  assert.match(page, /useAdminOrderList/)
+  assert.match(controller, /repository\.listOrders\(query\)/)
+  for (const source of [page, controller]) {
+    assert.doesNotMatch(source, /admin_get_order|getOrder\(|changeLifecycle|admin_change_order_lifecycle/)
+    assert.doesNotMatch(source, /supabaseClient|private\.|service_role|console\./)
+    assert.doesNotMatch(source, /customer\.phone|street|neighborhood|complement|notes/)
+  }
+})
+
+test('listagem mantém navegação, sem ação quebrada, e semântica responsiva acessível', async () => {
+  const [page, productPage, navigation, hook, css] = await Promise.all([
+    readFile(new URL('src/pages/admin/AdminOrderListPage.jsx', root), 'utf8'),
+    readFile(new URL('src/pages/admin/ProductListPage.jsx', root), 'utf8'),
+    readFile(new URL('src/components/AdminNavigation.jsx', root), 'utf8'),
+    readFile(new URL('src/hooks/useAdminOrderList.js', root), 'utf8'),
+    readFile(new URL('src/App.css', root), 'utf8'),
+  ])
+  assert.match(page, /<AdminNavigation \/>/)
+  assert.match(productPage, /<AdminNavigation \/>/)
+  assert.match(navigation, /aria-current=/)
+  assert.match(page, /<table[\s\S]*<thead>[\s\S]*scope="col"/)
+  assert.match(page, /aria-pressed=/)
+  assert.doesNotMatch(page, />Abrir<|\/admin\/orders\/\$\{/)
+  assert.match(css, /\.admin-table-scroll\s*\{[\s\S]*overflow-x: auto;/)
+  assert.match(hook, /controller\.cancelPending\(\)/)
+  assert.doesNotMatch(hook, /controller\.dispose\(\)/)
 })

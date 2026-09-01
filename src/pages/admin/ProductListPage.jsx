@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import AdminToast from '../../components/AdminToast'
 import AdminInventoryPanel from '../../components/AdminInventoryPanel'
+import AdminNavigation from '../../components/AdminNavigation'
 import { getProductLifecycleActions } from '../../domain/adminProductLifecycle'
 import { sortProductsByDisplayOrder } from '../../domain/productCatalog'
 import { useAdminCatalogList } from '../../hooks/useAdminCatalogList'
@@ -144,6 +145,7 @@ function ProductListPage() {
   if (isLoading) {
     return (
       <main className="admin-products-page">
+        <AdminNavigation />
         <section className="empty-state" role="status">
           <h1>Carregando catálogo administrativo...</h1>
         </section>
@@ -154,6 +156,7 @@ function ProductListPage() {
   if (error) {
     return (
       <main className="admin-products-page">
+        <AdminNavigation />
         <section className="empty-state" role="alert">
           <h1>{lifecycleConfirmationPending || inventoryConfirmationPending ? 'A alteração pode ter sido salva, mas não foi confirmada.' : 'Não foi possível carregar os produtos'}</h1>
           <p>{lifecycleConfirmationPending || inventoryConfirmationPending ? 'Atualize os dados antes de tentar outra ação.' : getAdminCatalogErrorMessage(error)}</p>
@@ -167,6 +170,7 @@ function ProductListPage() {
 
   return (
     <main className="admin-products-page">
+      <AdminNavigation />
       <AdminToast toast={toast} onClose={closeToast} />
       <header className="admin-products-header">
         <div>

@@ -1339,6 +1339,94 @@
   padding: 36px 28px 56px;
 }
 
+.admin-navigation {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid #d9e6d6;
+}
+
+.admin-navigation a {
+  margin-bottom: -1px;
+  padding: 10px 14px;
+  border-bottom: 3px solid transparent;
+  color: #587052;
+  font-size: 0.82rem;
+  font-weight: 900;
+  text-decoration: none;
+}
+
+.admin-navigation a.is-active {
+  border-bottom-color: #526d34;
+  color: #244720;
+}
+
+.admin-order-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.admin-order-filters button {
+  border: 1px solid #bfd1bd;
+  border-radius: 999px;
+  padding: 8px 12px;
+  background: #fff;
+  color: #415f3b;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.admin-order-filters button.is-active {
+  border-color: #526d34;
+  background: #526d34;
+  color: #fff;
+}
+
+.admin-orders-table {
+  min-width: 880px;
+}
+
+.admin-orders-table .admin-order-code,
+.admin-orders-table td:last-child {
+  white-space: nowrap;
+}
+
+.admin-status-pending { border-color: #d8cfaa; background: #fffdf2; color: #6c5b20; }
+.admin-status-confirmed { border-color: #bcd7b5; background: #f1f9ee; color: #315c2a; }
+.admin-status-cancelled { border-color: #d6c4c4; background: #faf4f4; color: #754343; }
+.admin-status-completed { border-color: #c6d0dc; background: #f3f6fa; color: #40566f; }
+
+.admin-order-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 18px;
+  color: #587052;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.admin-order-refresh-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid #dfc3bd;
+  border-radius: 10px;
+  background: #fff7f5;
+  color: #78483e;
+}
+
+.admin-order-refresh-error p {
+  margin: 0;
+}
+
 .admin-products-header {
   display: flex;
   align-items: flex-end;
@@ -2052,6 +2140,13 @@
 
   .admin-list-actions > * {
     max-width: 100%;
+  }
+
+  .admin-order-pagination,
+  .admin-order-refresh-error {
+    align-items: stretch;
+    flex-direction: column;
+    text-align: center;
   }
 
   .admin-categories-heading {
