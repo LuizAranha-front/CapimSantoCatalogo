@@ -1,23 +1,23 @@
 begin;
 select no_plan();
 
-select has_function('api','admin_list_orders',array['text','integer','integer']);
+select has_function('api','admin_list_orders',array['text','integer','integer','text','date','date']);
 select has_function('api','admin_get_order',array['bigint']);
 select has_function('api','admin_change_order_lifecycle',array['bigint','bigint','text']);
-select volatility_is('api','admin_list_orders',array['text','integer','integer'],'stable');
+select volatility_is('api','admin_list_orders',array['text','integer','integer','text','date','date'],'stable');
 select volatility_is('api','admin_get_order',array['bigint'],'stable');
 select volatility_is('api','admin_change_order_lifecycle',array['bigint','bigint','text'],'volatile');
-select ok((select prosecdef from pg_proc where oid='api.admin_list_orders(text,integer,integer)'::regprocedure),'list is definer');
+select ok((select prosecdef from pg_proc where oid='api.admin_list_orders(text,integer,integer,text,date,date)'::regprocedure),'list is definer');
 select ok((select prosecdef from pg_proc where oid='api.admin_get_order(bigint)'::regprocedure),'get is definer');
 select ok((select prosecdef from pg_proc where oid='api.admin_change_order_lifecycle(bigint,bigint,text)'::regprocedure),'lifecycle is definer');
 select ok((select proconfig @> array['search_path=""'] from pg_proc where oid='api.admin_change_order_lifecycle(bigint,bigint,text)'::regprocedure),'lifecycle search_path empty');
-select ok(position('private.require_active_admin()' in pg_get_functiondef('api.admin_list_orders(text,integer,integer)'::regprocedure))>0,'list requires active admin');
+select ok(position('private.require_active_admin()' in pg_get_functiondef('api.admin_list_orders(text,integer,integer,text,date,date)'::regprocedure))>0,'list requires active admin');
 select ok(position('private.require_active_admin()' in pg_get_functiondef('api.admin_get_order(bigint)'::regprocedure))>0,'get requires active admin');
 select ok(position('private.require_active_admin()' in pg_get_functiondef('api.admin_change_order_lifecycle(bigint,bigint,text)'::regprocedure))>0,'lifecycle requires active admin');
-select ok(not has_function_privilege('public','api.admin_list_orders(text,integer,integer)','execute'),'PUBLIC cannot list');
+select ok(not has_function_privilege('public','api.admin_list_orders(text,integer,integer,text,date,date)','execute'),'PUBLIC cannot list');
 select ok(not has_function_privilege('anon','api.admin_get_order(bigint)','execute'),'anon cannot get');
 select ok(not has_function_privilege('anon','api.admin_change_order_lifecycle(bigint,bigint,text)','execute'),'anon cannot mutate');
-select ok(has_function_privilege('authenticated','api.admin_list_orders(text,integer,integer)','execute'),'authenticated can invoke list boundary');
+select ok(has_function_privilege('authenticated','api.admin_list_orders(text,integer,integer,text,date,date)','execute'),'authenticated can invoke list boundary');
 select ok(not has_function_privilege('authenticated','private.admin_order_result(private.orders)','execute'),'detail serializer stays private');
 
 insert into auth.users(id,email) values
