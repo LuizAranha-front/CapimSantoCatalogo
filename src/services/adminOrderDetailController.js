@@ -29,6 +29,7 @@ const INITIAL_STATE = Object.freeze({
   mutationError: null,
   confirmationIntent: null,
   successMessage: null,
+  lifecycleConflict: null,
   remoteConfirmationFailed: false,
   requiresReload: false,
 })
@@ -52,7 +53,7 @@ export function createAdminOrderDetailController({ orderId, loadRepository = get
     return repositoryPromise
   }
 
-  const load = async ({ preserveData = false, retainMutationError = false } = {}) => {
+  const load = async ({ preserveData = false, retainLifecycleConflict = false } = {}) => {
     if (disposed) return false
     const currentRequestId = ++requestId
     publish({
@@ -61,7 +62,8 @@ export function createAdminOrderDetailController({ orderId, loadRepository = get
       isRefreshing: preserveData,
       error: null,
       refreshError: null,
-      mutationError: retainMutationError ? state.mutationError : null,
+      mutationError: null,
+      lifecycleConflict: retainLifecycleConflict ? state.lifecycleConflict : null,
       successMessage: null,
       confirmationIntent: null,
     })
@@ -78,6 +80,9 @@ export function createAdminOrderDetailController({ orderId, loadRepository = get
         hasLoaded: true,
         error: null,
         refreshError: null,
+        lifecycleConflict: retainLifecycleConflict && state.lifecycleConflict
+          ? Object.freeze({ ...state.lifecycleConflict, reloadFailed: false })
+          : null,
         remoteConfirmationFailed: false,
         requiresReload: false,
       })
@@ -92,6 +97,9 @@ export function createAdminOrderDetailController({ orderId, loadRepository = get
         isRefreshing: false,
         error: preserveData ? null : error,
         refreshError: preserveData ? error : null,
+        lifecycleConflict: retainLifecycleConflict && state.lifecycleConflict
+          ? Object.freeze({ ...state.lifecycleConflict, reloadFailed: true })
+          : null,
         hasLoaded: state.hasLoaded && preserveData,
         requiresReload: state.requiresReload,
         remoteConfirmationFailed: state.remoteConfirmationFailed,
@@ -111,6 +119,7 @@ export function createAdminOrderDetailController({ orderId, loadRepository = get
       ...state,
       confirmationIntent: Object.freeze({ action, warning }),
       mutationError: null,
+      lifecycleConflict: null,
       successMessage: null,
     })
     return true
@@ -136,6 +145,7 @@ export function createAdminOrderDetailController({ orderId, loadRepository = get
         order,
         isMutating: false,
         mutationError: null,
+        lifecycleConflict: null,
         successMessage: SUCCESS_MESSAGES[action],
         remoteConfirmationFailed: false,
         requiresReload: false,
@@ -153,6 +163,22 @@ export function createAdminOrderDetailController({ orderId, loadRepository = get
       })
       return false
     }
+  }
+
+  const recoverFromLifecycleConflict = async (error) => {
+    const lifecycleConflict = Object.freeze({ code: error.code, reloadFailed: false })
+    publish({
+      ...state,
+      isMutating: false,
+      mutationError: null,
+      confirmationIntent: null,
+      successMessage: null,
+      lifecycleConflict,
+      requiresReload: true,
+    })
+    mutationLocked = false
+    await load({ preserveData: true, retainLifecycleConflict: true })
+    return false
   }
 
   const executeLifecycle = async (action = state.confirmationIntent?.action) => {
@@ -182,17 +208,15 @@ export function createAdminOrderDetailController({ orderId, loadRepository = get
       }
       const mustReload = error?.code === 'ORDER_STALE' ||
         error?.code === 'INVALID_ORDER_TRANSITION'
+      if (mustReload) return recoverFromLifecycleConflict(error)
       publish({
         ...state,
         isMutating: false,
         mutationError: error,
         confirmationIntent: null,
-        requiresReload: mustReload,
+        requiresReload: false,
       })
       mutationLocked = false
-      if (mustReload) {
-        await load({ preserveData: true, retainMutationError: true })
-      }
       return false
     }
   }
@@ -208,7 +232,10 @@ export function createAdminOrderDetailController({ orderId, loadRepository = get
     load,
     reload() {
       if (mutationLocked || state.isMutating) return false
-      return load({ preserveData: state.hasLoaded })
+      return load({
+        preserveData: state.hasLoaded,
+        retainLifecycleConflict: state.lifecycleConflict !== null,
+      })
     },
     startConfirmation,
     cancelConfirmation,

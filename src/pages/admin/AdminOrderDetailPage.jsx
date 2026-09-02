@@ -77,13 +77,17 @@ function AdminOrderDetail({ orderId }) {
   const actions = getAdminOrderLifecycleActions(order.status)
   const lifecycleBlocked = state.isMutating || state.isRefreshing ||
     state.remoteConfirmationFailed || state.requiresReload
-  const mutationMessage = state.remoteConfirmationFailed
-    ? 'A alteração pode ter sido salva, mas o estado remoto não foi confirmado. Atualize antes de tentar outra ação.'
-    : state.mutationError?.code === 'INVALID_ORDER_TRANSITION'
-      ? 'Esta ação não é mais válida. Os dados do pedido foram atualizados.'
-      : state.mutationError
-        ? getAdminOrderErrorMessage(state.mutationError)
-        : null
+  const mutationMessage = state.lifecycleConflict?.reloadFailed
+    ? 'O pedido mudou, mas não foi possível carregar o estado atual. Atualize antes de tentar outra ação.'
+    : state.lifecycleConflict?.code === 'ORDER_STALE'
+      ? 'Este pedido mudou em outra sessão.'
+      : state.lifecycleConflict?.code === 'INVALID_ORDER_TRANSITION'
+        ? 'A ação não é mais válida porque o pedido mudou. Os dados foram atualizados.'
+        : state.remoteConfirmationFailed
+          ? 'A alteração pode ter sido salva, mas o estado remoto não foi confirmado. Atualize antes de tentar outra ação.'
+          : state.mutationError
+            ? getAdminOrderErrorMessage(state.mutationError)
+            : null
 
   return (
     <main className="admin-products-page admin-orders-page admin-order-detail-page">
@@ -109,7 +113,7 @@ function AdminOrderDetail({ orderId }) {
 
       {state.successMessage && <p className="admin-action-success" role="status">{state.successMessage}</p>}
       {mutationMessage && <p className="admin-order-action-error" role="alert">{mutationMessage}</p>}
-      {state.refreshError && (
+      {state.refreshError && !state.lifecycleConflict?.reloadFailed && (
         <p className="admin-order-action-error" role="alert">{getAdminOrderErrorMessage(state.refreshError)}</p>
       )}
 

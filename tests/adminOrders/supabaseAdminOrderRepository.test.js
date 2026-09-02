@@ -134,6 +134,35 @@ test('normaliza auth, stale nos dois SQLSTATEs e erros de negócio', async () =>
   }
 })
 
+test('normaliza shapes PostgREST completos de conflito sem misturar os códigos', async () => {
+  const cases = [
+    [{
+      code: '40001',
+      message: 'ORDER_STALE',
+      details: null,
+      hint: null,
+    }, 'ORDER_STALE'],
+    [{
+      code: '22023',
+      message: 'INVALID_ORDER_TRANSITION',
+      details: null,
+      hint: null,
+    }, 'INVALID_ORDER_TRANSITION'],
+  ]
+  for (const [postgrestError, expectedCode] of cases) {
+    const client = clientWith({ data: null, error: postgrestError, status: 400 })
+    await assert.rejects(
+      new SupabaseAdminOrderRepository(client).changeLifecycle(1, 1, 'confirm'),
+      (error) => {
+        assert.equal(error.code, expectedCode)
+        assert.deepEqual(error.technical, { code: postgrestError.code, status: null })
+        assert.doesNotMatch(error.message, /SQL|private\.|details|hint/i)
+        return true
+      },
+    )
+  }
+})
+
 test('não converte 22023 genérico em stale e normaliza transporte', async () => {
   const generic = clientWith({ data: null, error: { code: '22023', message: 'OTHER' } })
   await assert.rejects(

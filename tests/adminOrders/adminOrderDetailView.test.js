@@ -22,3 +22,11 @@ test('detail mostra snapshots operacionais, confirmação inline e feedback remo
   ]) assert.match(source, new RegExp(expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
   assert.doesNotMatch(source, /window\.confirm/)
 })
+
+test('detail distingue conflito recuperado de falha no reload do conflito', async () => {
+  const source = await readFile(pageUrl, 'utf8')
+  assert.match(source, /state\.lifecycleConflict\?\.code === 'ORDER_STALE'/)
+  assert.match(source, /state\.lifecycleConflict\?\.code === 'INVALID_ORDER_TRANSITION'/)
+  assert.match(source, /state\.lifecycleConflict\?\.reloadFailed/)
+  assert.match(source, /O pedido mudou, mas não foi possível carregar o estado atual/)
+})

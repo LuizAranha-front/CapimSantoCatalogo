@@ -154,8 +154,69 @@ test('ORDER_STALE informa, recarrega nova version e nunca repete mutation', asyn
   assert.equal(mutations, 1)
   assert.equal(reads, 2)
   assert.equal(controller.getState().order.version, 8)
-  assert.equal(controller.getState().mutationError.code, 'ORDER_STALE')
+  assert.equal(controller.getState().lifecycleConflict.code, 'ORDER_STALE')
+  assert.equal(controller.getState().lifecycleConflict.reloadFailed, false)
+  assert.equal(controller.getState().confirmationIntent, null)
   assert.equal(controller.getState().requiresReload, false)
+})
+
+test('conflito com reload automático falho bloqueia até refresh manual bem-sucedido', async () => {
+  let reads = 0
+  let mutations = 0
+  const controller = controllerWith({
+    getOrder: async () => {
+      reads += 1
+      if (reads === 1) return detail({ version: 1 })
+      if (reads === 2) throw failure('ADMIN_ORDER_TRANSPORT_ERROR')
+      return detail({ status: 'confirmed', version: 2 })
+    },
+    changeLifecycle: async () => { mutations += 1; throw failure('ORDER_STALE') },
+  })
+  await controller.load()
+  controller.startConfirmation('confirm')
+  assert.equal(await controller.executeLifecycle('confirm'), false)
+  assert.equal(controller.getState().order.status, 'pending')
+  assert.deepEqual(controller.getState().lifecycleConflict, {
+    code: 'ORDER_STALE', reloadFailed: true,
+  })
+  assert.equal(controller.getState().requiresReload, true)
+  assert.equal(controller.startConfirmation('confirm'), false)
+  assert.equal(await controller.executeLifecycle('confirm'), false)
+  assert.equal(mutations, 1)
+
+  assert.equal(await controller.reload(), true)
+  assert.equal(controller.getState().order.status, 'confirmed')
+  assert.equal(controller.getState().order.version, 2)
+  assert.equal(controller.getState().requiresReload, false)
+  assert.equal(controller.getState().lifecycleConflict.reloadFailed, false)
+  assert.equal(controller.startConfirmation('complete'), true)
+})
+
+test('reload manual mais novo vence reload automático de conflito', async () => {
+  const automaticReload = deferred()
+  let reads = 0
+  let mutations = 0
+  const controller = controllerWith({
+    getOrder: () => {
+      reads += 1
+      if (reads === 1) return Promise.resolve(detail({ version: 1 }))
+      if (reads === 2) return automaticReload.promise
+      return Promise.resolve(detail({ status: 'confirmed', version: 2 }))
+    },
+    changeLifecycle: async () => { mutations += 1; throw failure('ORDER_STALE') },
+  })
+  await controller.load()
+  controller.startConfirmation('confirm')
+  const recovery = controller.executeLifecycle('confirm')
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(controller.getState().isRefreshing, true)
+  assert.equal(await controller.reload(), true)
+  automaticReload.resolve(detail({ status: 'pending', version: 1 }))
+  assert.equal(await recovery, false)
+  assert.equal(controller.getState().order.status, 'confirmed')
+  assert.equal(controller.getState().order.version, 2)
+  assert.equal(mutations, 1)
 })
 
 test('falha de transporte pós-mutation bloqueia lifecycle até reload manual bem-sucedido', async () => {
@@ -242,5 +303,7 @@ test('INVALID_ORDER_TRANSITION recarrega sem retry da mutation', async () => {
   assert.equal(mutations, 1)
   assert.equal(reads, 2)
   assert.equal(controller.getState().order.status, 'cancelled')
-  assert.equal(controller.getState().mutationError.code, 'INVALID_ORDER_TRANSITION')
+  assert.equal(controller.getState().lifecycleConflict.code, 'INVALID_ORDER_TRANSITION')
+  assert.equal(controller.getState().lifecycleConflict.reloadFailed, false)
+  assert.equal(controller.getState().confirmationIntent, null)
 })
