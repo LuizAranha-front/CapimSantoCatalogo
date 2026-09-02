@@ -155,12 +155,31 @@ test('normaliza shapes PostgREST completos de conflito sem misturar os códigos'
       new SupabaseAdminOrderRepository(client).changeLifecycle(1, 1, 'confirm'),
       (error) => {
         assert.equal(error.code, expectedCode)
-        assert.deepEqual(error.technical, { code: postgrestError.code, status: null })
+        assert.deepEqual(error.technical, { code: postgrestError.code, status: 400 })
         assert.doesNotMatch(error.message, /SQL|private\.|details|hint/i)
         return true
       },
     )
   }
+})
+
+test('lifecycle preserva 504 com body texto como erro de transporte', async () => {
+  const client = clientWith({
+    data: null,
+    error: { message: 'upstream request timeout' },
+    status: 504,
+    statusText: 'Gateway Timeout',
+  })
+  await assert.rejects(
+    new SupabaseAdminOrderRepository(client).changeLifecycle(1, 1, 'confirm'),
+    (error) => {
+      assert.equal(error.code, 'ADMIN_ORDER_TRANSPORT_ERROR')
+      assert.deepEqual(error.technical, { code: null, status: 504 })
+      assert.doesNotMatch(error.message, /upstream|timeout/i)
+      return true
+    },
+  )
+  assert.equal(client.calls.length, 1)
 })
 
 test('não converte 22023 genérico em stale e normaliza transporte', async () => {

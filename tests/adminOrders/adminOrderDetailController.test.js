@@ -228,6 +228,103 @@ test('PostgREST ORDER_STALE percorre repository, controller e subscriber sem per
   assert.equal(rpcCalls.filter(({ name }) => name === 'admin_get_order').length, 1)
 })
 
+for (const [remoteStatus, remoteVersion] of [['confirmed', 2], ['pending', 1]]) {
+  test(`504 revalida ${remoteStatus} v${remoteVersion} sem repetir lifecycle`, async () => {
+    const recovery = deferred()
+    const rpcCalls = []
+    let reads = 0
+    const client = {
+      schema() {
+        return {
+          async rpc(name, args) {
+            rpcCalls.push({ name, args })
+            if (name === 'admin_change_order_lifecycle') {
+              return {
+                data: null,
+                error: { message: 'upstream request timeout' },
+                status: 504,
+                statusText: 'Gateway Timeout',
+              }
+            }
+            reads += 1
+            if (reads === 1) return { data: detail({ version: 1 }), error: null, status: 200 }
+            return recovery.promise
+          },
+        }
+      },
+    }
+    const controller = createAdminOrderDetailController({
+      orderId: 7,
+      loadRepository: async () => new SupabaseAdminOrderRepository(client),
+    })
+    await controller.load()
+    rpcCalls.length = 0
+    let resolveUncertainty
+    const uncertaintyPublished = new Promise((resolve) => { resolveUncertainty = resolve })
+    const unsubscribe = controller.subscribe((snapshot) => {
+      if (snapshot.remoteStateUncertain && snapshot.isRefreshing) resolveUncertainty()
+    })
+    controller.startConfirmation('confirm')
+    const mutation = controller.executeLifecycle('confirm')
+    await uncertaintyPublished
+
+    assert.equal(controller.getState().remoteStateUncertain, true)
+    assert.equal(controller.getState().isRefreshing, true)
+    assert.equal(controller.getState().confirmationIntent, null)
+    assert.equal(controller.startConfirmation('confirm'), false)
+    assert.equal(await controller.executeLifecycle('confirm'), false)
+    recovery.resolve({
+      data: detail({ status: remoteStatus, version: remoteVersion }),
+      error: null,
+      status: 200,
+    })
+    assert.equal(await mutation, false)
+    unsubscribe()
+
+    assert.equal(controller.getState().order.status, remoteStatus)
+    assert.equal(controller.getState().order.version, remoteVersion)
+    assert.equal(controller.getState().remoteStateUncertain, false)
+    assert.equal(controller.getState().requiresReload, false)
+    assert.equal(rpcCalls.filter(({ name }) => name === 'admin_change_order_lifecycle').length, 1)
+    assert.equal(rpcCalls.filter(({ name }) => name === 'admin_get_order').length, 1)
+  })
+}
+
+test('504 seguido de GET falho mantém bloqueio até refresh manual confirmar estado', async () => {
+  let reads = 0
+  let mutations = 0
+  const controller = controllerWith({
+    getOrder: async () => {
+      reads += 1
+      if (reads === 1) return detail({ version: 1 })
+      if (reads === 2) throw failure('ADMIN_ORDER_TRANSPORT_ERROR')
+      return detail({ status: 'confirmed', version: 2 })
+    },
+    changeLifecycle: async () => {
+      mutations += 1
+      throw failure('ADMIN_ORDER_TRANSPORT_ERROR')
+    },
+  })
+  await controller.load()
+  controller.startConfirmation('confirm')
+  assert.equal(await controller.executeLifecycle('confirm'), false)
+
+  assert.equal(controller.getState().order.status, 'pending')
+  assert.equal(controller.getState().remoteStateUncertain, true)
+  assert.equal(controller.getState().requiresReload, true)
+  assert.equal(controller.startConfirmation('confirm'), false)
+  assert.equal(await controller.executeLifecycle('confirm'), false)
+  assert.equal(mutations, 1)
+
+  assert.equal(await controller.reload(), true)
+  assert.equal(controller.getState().order.status, 'confirmed')
+  assert.equal(controller.getState().order.version, 2)
+  assert.equal(controller.getState().remoteStateUncertain, false)
+  assert.equal(controller.getState().requiresReload, false)
+  assert.equal(controller.startConfirmation('complete'), true)
+  assert.equal(mutations, 1)
+})
+
 test('conflito com reload automático falho bloqueia até refresh manual bem-sucedido', async () => {
   let reads = 0
   let mutations = 0

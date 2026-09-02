@@ -34,7 +34,7 @@ function normalizeError(error) {
   const backendCode = typeof error?.code === 'string' ? error.code : null
   const backendMessage = typeof error?.message === 'string' ? error.message : null
   const status = Number.isInteger(error?.status) ? error.status : null
-  const isTransport = error instanceof TypeError || status === 0 ||
+  const isTransport = error instanceof TypeError || [0, 408, 502, 503, 504].includes(status) ||
     ['PGRST000', 'PGRST001', 'PGRST002', 'PGRST003'].includes(backendCode)
 
   if (backendCode === '42501' || backendCode === 'ACTIVE_ADMIN_REQUIRED' ||
@@ -134,7 +134,7 @@ export class SupabaseAdminOrderRepository {
         expected_version: expectedVersion,
         action,
       })
-      if (result?.error) throw result.error
+      if (result?.error) throw { ...result.error, status: result.status }
       return mapAdminOrderLifecycleResult(result?.data)
     } catch (error) {
       throw normalizeError(error)

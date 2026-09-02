@@ -30,3 +30,12 @@ test('detail distingue conflito recuperado de falha no reload do conflito', asyn
   assert.match(source, /state\.lifecycleConflict\?\.reloadFailed/)
   assert.match(source, /O pedido mudou, mas não foi possível carregar o estado atual/)
 })
+
+test('detail bloqueia lifecycle e distingue incerteza durante recovery de falha persistente', async () => {
+  const source = await readFile(pageUrl, 'utf8')
+  assert.match(source, /state\.remoteStateUncertain/)
+  assert.match(source, /Não foi possível confirmar o resultado da alteração/)
+  assert.match(source, /Estamos atualizando o pedido antes de permitir uma nova ação/)
+  assert.match(source, /Não foi possível confirmar o estado atual do pedido/)
+  assert.match(source, /state\.remoteStateUncertain \|\| state\.remoteConfirmationFailed/)
+})
