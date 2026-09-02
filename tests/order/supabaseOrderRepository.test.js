@@ -38,6 +38,24 @@ test('distingue falha de transporte', async () => {
     error.kind === 'transport' && error.code === 'ORDER_TRANSPORT_ERROR' && !JSON.stringify(error).includes('secret'))
 })
 
+for (const status of [408, 502, 503, 504]) {
+  test(`classifica HTTP ${status} de create_order como transporte`, async () => {
+    const { client } = clientWith({
+      data: null,
+      error: { message: status === 504 ? 'upstream request timeout' : 'gateway unavailable' },
+      status,
+      statusText: status === 504 ? 'Gateway Timeout' : 'Gateway Error',
+    })
+    await assert.rejects(new SupabaseOrderRepository(client).createOrder({}), (error) => {
+      assert.equal(error.kind, 'transport')
+      assert.equal(error.code, 'ORDER_TRANSPORT_ERROR')
+      assert.deepEqual(error.technical, { code: null, status })
+      assert.doesNotMatch(error.message, /upstream|gateway|private\.|SQL/i)
+      return true
+    })
+  })
+}
+
 test('resposta malformada é unexpected com path sanitizado', async () => {
   const { client } = clientWith({ data: { ...validDto, totalCents: '500' }, error: null })
   await assert.rejects(new SupabaseOrderRepository(client).createOrder({}), (error) =>

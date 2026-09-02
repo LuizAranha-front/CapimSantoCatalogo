@@ -37,7 +37,7 @@ function normalizeError(error) {
       { code: backendCode, status },
     )
   }
-  const isTransport = error instanceof TypeError || status === 0 ||
+  const isTransport = error instanceof TypeError || [0, 408, 502, 503, 504].includes(status) ||
     ['PGRST000', 'PGRST001', 'PGRST002', 'PGRST003'].includes(backendCode)
   return new OrderRepositoryError(
     isTransport ? 'transport' : 'unexpected',
@@ -58,7 +58,7 @@ export class SupabaseOrderRepository {
   async createOrder(payload) {
     try {
       const result = await this.client.schema('api').rpc('create_order', { payload })
-      if (result?.error) throw result.error
+      if (result?.error) throw { ...result.error, status: result.status }
       return mapPublicOrderDto(result?.data)
     } catch (error) {
       throw normalizeError(error)

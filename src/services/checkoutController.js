@@ -1,5 +1,6 @@
 import {
   buildOrderMaterial,
+  buildOrderPayload,
   fingerprintOrderMaterial,
   generateOrderIdempotencyKey,
 } from '../domain/orderPayload.js'
@@ -48,7 +49,7 @@ export class CheckoutController {
       }
     }
 
-    const payload = { idempotencyKey: this.attempt.idempotencyKey, ...material }
+    const payload = buildOrderPayload(input, this.attempt.idempotencyKey)
     const request = Promise.resolve()
       .then(() => this.orderRepository.createOrder(payload))
       .then((order) => {

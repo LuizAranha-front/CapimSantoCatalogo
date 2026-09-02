@@ -32,6 +32,7 @@ test('mensagens amigáveis cobrem códigos de negócio e transporte', () => {
   const codes = ['INSUFFICIENT_STOCK', 'PRODUCT_UNAVAILABLE', 'PRODUCT_NOT_PUBLIC', 'PRODUCT_NOT_FOUND', 'SALE_TYPE_MISMATCH', 'INVALID_INVENTORY', 'INVALID_CUSTOMER', 'INVALID_FULFILLMENT', 'INVALID_ITEM', 'ORDER_LIMIT_EXCEEDED', 'IDEMPOTENCY_KEY_REUSED']
   for (const code of codes) assert.doesNotMatch(getCheckoutErrorMessage({ kind: 'business', code }), /undefined|SQL/i)
   assert.match(getCheckoutErrorMessage({ kind: 'transport' }), /preservados/)
+  assert.match(getCheckoutErrorMessage({ kind: 'transport' }), /confirmar o envio/)
   assert.match(getCheckoutErrorMessage({ code: 'INSUFFICIENT_STOCK' }), /Revise.*carrinho/)
 })
 

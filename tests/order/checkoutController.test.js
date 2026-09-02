@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { SupabaseOrderRepository } from '../../src/repositories/supabaseOrderRepository.js'
 import { CheckoutController } from '../../src/services/checkoutController.js'
+import { CheckoutSubmission } from '../../src/services/publicCheckout.js'
 
 const input = (quantity = 1) => ({
   customer: { name: 'A', phone: '88998419885' }, fulfillment: { type: 'pickup' },
@@ -17,6 +19,62 @@ test('transport retry do mesmo material reutiliza a idempotencyKey', async () =>
   await assert.rejects(controller.submit(input()))
   assert.equal(await controller.submit(input()), order)
   assert.deepEqual(payloads.map((payload) => payload.idempotencyKey), ['K1', 'K1'])
+})
+
+test('504 realista preserva efeitos e retry explícito usa a mesma key até replay success', async () => {
+  const payloads = []
+  let calls = 0
+  const dto = {
+    orderCode: '10000000-0000-4000-8000-000000000001',
+    status: 'pending',
+    totalCents: 500,
+    fulfillmentType: 'pickup',
+    customer: { name: 'A', phone: '88998419885' },
+    fulfillment: { type: 'pickup' },
+    notes: null,
+    items: [{
+      productId: 1, productName: 'Produto', saleType: 'unit', quantity: 1,
+      selectionPriceCents: 500, lineTotalCents: 500,
+    }],
+  }
+  const client = {
+    schema() {
+      return {
+        async rpc(name, { payload }) {
+          assert.equal(name, 'create_order')
+          payloads.push(payload)
+          calls += 1
+          return calls === 1
+            ? {
+                data: null,
+                error: { message: 'upstream request timeout' },
+                status: 504,
+                statusText: 'Gateway Timeout',
+              }
+            : { data: dto, error: null, status: 200, statusText: 'OK' }
+        },
+      }
+    },
+  }
+  const controller = new CheckoutController({
+    generateIdempotencyKey: () => 'K1',
+    orderRepository: new SupabaseOrderRepository(client),
+  })
+  const submission = new CheckoutSubmission(controller)
+  const effects = []
+  const callbacks = {
+    storeOrder: (value) => effects.push(['store', value]),
+    clearCart: () => effects.push(['clear']),
+  }
+
+  await assert.rejects(submission.submit(input(), callbacks), (error) =>
+    error.kind === 'transport' && error.code === 'ORDER_TRANSPORT_ERROR')
+  assert.deepEqual(effects, [])
+  assert.equal(controller.attempt.idempotencyKey, 'K1')
+
+  assert.equal(await submission.submit(input(), callbacks), controller.attempt.result)
+  assert.deepEqual(payloads.map(({ idempotencyKey }) => idempotencyKey), ['K1', 'K1'])
+  assert.deepEqual(effects, [['store', controller.attempt.result], ['clear']])
 })
 
 test('business retry igual reutiliza key e material corrigido gera nova key', async () => {

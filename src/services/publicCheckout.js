@@ -17,7 +17,7 @@ const BUSINESS_ERROR_MESSAGES = {
 
 export function getCheckoutErrorMessage(error) {
   if (error?.kind === 'transport') {
-    return 'Não foi possível enviar a solicitação agora. Seus dados foram preservados; tente novamente.'
+    return 'Não foi possível confirmar o envio da solicitação. Seus dados foram preservados; tente novamente.'
   }
   if (error?.code && BUSINESS_ERROR_MESSAGES[error.code]) {
     return BUSINESS_ERROR_MESSAGES[error.code]
