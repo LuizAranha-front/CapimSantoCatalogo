@@ -6,6 +6,7 @@ import {
   serializeAdminOrderListQuery,
 } from '../domain/adminOrderListQuery.js'
 import { createAdminOrderListController } from '../services/adminOrderListController.js'
+import { createAdminOrderPollingScheduler } from '../services/adminOrderPollingScheduler.js'
 
 export function useAdminOrderList(options) {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -13,6 +14,7 @@ export function useAdminOrderList(options) {
   const query = useMemo(() => parseAdminOrderListQuery(search), [search])
   const canonicalSearch = serializeAdminOrderListQuery(query)
   const [controller] = useState(() => createAdminOrderListController({ ...options, initialQuery: query }))
+  const [pollingScheduler] = useState(() => createAdminOrderPollingScheduler({ controller }))
   const [state, setState] = useState(controller.getState)
   const updateQuery = useCallback((nextQuery, replace = false) => {
     setSearchParams(serializeAdminOrderListQuery(nextQuery).slice(1), { replace })
@@ -23,6 +25,11 @@ export function useAdminOrderList(options) {
     void controller.load()
     return () => { unsubscribe(); controller.cancelPending() }
   }, [controller])
+
+  useEffect(() => {
+    pollingScheduler.start()
+    return () => { pollingScheduler.stop() }
+  }, [pollingScheduler])
 
   useEffect(() => {
     if (`?${search}` !== canonicalSearch) {

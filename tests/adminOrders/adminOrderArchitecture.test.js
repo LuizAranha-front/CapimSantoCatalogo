@@ -63,7 +63,7 @@ test('listagem mantém navegação, ação de detalhe e semântica responsiva ac
   assert.match(css, /\.admin-table-scroll\s*\{[\s\S]*overflow-x: auto;/)
   assert.match(hook, /controller\.cancelPending\(\)/)
   assert.doesNotMatch(hook, /controller\.dispose\(\)/)
-  assert.doesNotMatch(`${page}${hook}`, /setInterval|setTimeout|visibilitychange|lastSyncedAt/)
+  assert.doesNotMatch(`${page}${hook}`, /setInterval|setTimeout|visibilitychange/)
 })
 
 test('visão operacional usa uma lista RPC, counts remotos, datas draft e seções', async () => {
@@ -79,4 +79,19 @@ test('visão operacional usa uma lista RPC, counts remotos, datas draft e seçõ
   assert.match(page, /pendingOrders[\s\S]*confirmedOrders/)
   assert.match(controller, /status: state\.view === 'history' \? state\.historyStatus : null/)
   assert.equal((repository.match(/rpc\('admin_list_orders'/g) ?? []).length, 1)
+})
+
+test('polling fica isolado no scheduler, usa 15 s e não adiciona Realtime ou Supabase direto', async () => {
+  const [scheduler, hook, page] = await Promise.all([
+    readFile(new URL('src/services/adminOrderPollingScheduler.js', root), 'utf8'),
+    readFile(new URL('src/hooks/useAdminOrderList.js', root), 'utf8'),
+    readFile(new URL('src/pages/admin/AdminOrderListPage.jsx', root), 'utf8'),
+  ])
+  assert.match(scheduler, /ADMIN_ORDER_POLL_INTERVAL_MS = 15000/)
+  assert.match(scheduler, /controller\.refresh\('automatic'\)/)
+  assert.match(scheduler, /state\.view === 'active'/)
+  assert.match(scheduler, /visibilitychange/)
+  assert.doesNotMatch(scheduler, /setInterval|channel\(|postgres_changes|@supabase\/realtime/)
+  assert.doesNotMatch(`${scheduler}${hook}${page}`, /supabaseClient|\.rpc\(|private\.orders/)
+  assert.match(page, /Atualização automática a cada 15 s/)
 })

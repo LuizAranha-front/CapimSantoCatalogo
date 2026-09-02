@@ -26,6 +26,11 @@ function AdminOrderListPage() {
   const listSearch = serializeAdminOrderListQuery(state.query)
   const pendingOrders = state.orders.filter((order) => order.status === 'pending')
   const confirmedOrders = state.orders.filter((order) => order.status === 'confirmed')
+  const lastSyncedTime = state.lastSyncedAt === null
+    ? null
+    : new Date(state.lastSyncedAt).toLocaleTimeString('pt-BR', {
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+    })
 
   const submitDates = (event) => {
     event.preventDefault()
@@ -61,6 +66,13 @@ function AdminOrderListPage() {
         <button type="button" className={state.query.view === 'history' ? 'is-active' : ''} aria-pressed={state.query.view === 'history'} onClick={() => state.setView('history')}>Histórico</button>
       </nav>
 
+      {state.query.view === 'active' && (
+        <p className="admin-order-auto-refresh-status" role="status">
+          {lastSyncedTime ? `Última atualização: ${lastSyncedTime}. ` : ''}
+          Atualização automática a cada 15 s.
+        </p>
+      )}
+
       <form className="admin-order-date-search" onSubmit={submitDates} noValidate>
         <label>Data inicial<input type="date" value={draftFrom} onChange={(event) => setDraftFrom(event.target.value)} /></label>
         <label>Data final<input type="date" value={draftTo} onChange={(event) => setDraftTo(event.target.value)} /></label>
@@ -88,7 +100,7 @@ function AdminOrderListPage() {
         </section>
       ) : (
         <>
-          {state.refreshError && <section className="admin-order-refresh-error" role="alert"><p>{getAdminOrderErrorMessage(state.refreshError)}</p><button className="admin-secondary-button" type="button" onClick={() => void state.refresh()}>Tentar atualizar novamente</button></section>}
+          {state.refreshError && <section className="admin-order-refresh-error" role="alert"><p>{state.refreshErrorSource === 'automatic' ? 'Não foi possível atualizar os pedidos automaticamente. Os dados anteriores foram mantidos.' : getAdminOrderErrorMessage(state.refreshError)}</p><button className="admin-secondary-button" type="button" onClick={() => void state.refresh()}>Tentar atualizar novamente</button></section>}
 
           {state.totalCount === 0 ? (
             <section className="empty-state" role="status">
