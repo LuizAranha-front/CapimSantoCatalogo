@@ -119,9 +119,16 @@ function mapItem(value, index) {
 export function mapAdminOrderListResponse(value) {
   const result = requireObject(value, 'result')
   if (!Array.isArray(result.orders)) invalid('result.orders')
+  const counts = result.counts === null
+    ? null
+    : requireObject(result.counts, 'result.counts')
   return {
     orders: result.orders.map(mapListOrder),
     totalCount: requireInteger(result.totalCount, 'result.totalCount', 0),
+    counts: counts === null ? null : {
+      pending: requireInteger(counts.pending, 'result.counts.pending', 0),
+      confirmed: requireInteger(counts.confirmed, 'result.counts.confirmed', 0),
+    },
   }
 }
 

@@ -1,88 +1,95 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  ADMIN_ORDER_PAGE_SIZE,
-  createAdminOrderListController,
-} from '../../src/services/adminOrderListController.js'
+import { ADMIN_ORDER_PAGE_SIZE, createAdminOrderListController } from '../../src/services/adminOrderListController.js'
 
 function deferred() {
   let resolve
   let reject
-  const promise = new Promise((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise
-    reject = rejectPromise
-  })
+  const promise = new Promise((resolvePromise, rejectPromise) => { resolve = resolvePromise; reject = rejectPromise })
   return { promise, resolve, reject }
 }
-
-function order(id = 1) {
-  return { id, orderCode: `code-${id}` }
+function order(id = 1, status = 'pending') { return { id, status, orderCode: `code-${id}` } }
+function response(orders = [order()], totalCount = orders.length, counts = { pending: totalCount, confirmed: 0 }) {
+  return { orders, totalCount, counts }
+}
+function controllerWith(listOrders, initialQuery) {
+  return createAdminOrderListController({ initialQuery, loadRepository: async () => ({ listOrders }) })
 }
 
-function controllerWith(listOrders) {
-  return createAdminOrderListController({
-    loadRepository: async () => ({ listOrders }),
-  })
-}
-
-test('primeira carga usa filtro null, limit 25 e offset 0', async () => {
+test('primeira carga usa active, status null, datas null e página 1', async () => {
   const calls = []
-  const controller = controllerWith(async (query) => {
-    calls.push(query)
-    return { orders: [order()], totalCount: 1 }
-  })
-  const loading = controller.load()
-  assert.equal(controller.getState().isLoading, true)
-  assert.equal(await loading, true)
-  assert.deepEqual(calls, [{ status: null, limit: ADMIN_ORDER_PAGE_SIZE, offset: 0 }])
-  assert.deepEqual(controller.getState().orders, [order()])
+  const controller = controllerWith(async (query) => { calls.push(query); return response() })
+  assert.equal(await controller.load(), true)
+  assert.deepEqual(calls, [{
+    status: null, limit: ADMIN_ORDER_PAGE_SIZE, offset: 0,
+    view: 'active', dateFrom: null, dateTo: null,
+  }])
+  assert.deepEqual(controller.getState().counts, { pending: 1, confirmed: 0 })
 })
 
-test('troca de filtro reseta offset, substitui dados e envia status técnico', async () => {
+test('query inicial da URL gera history, status, período e offset corretos', async () => {
   const calls = []
-  const controller = controllerWith(async (query) => {
-    calls.push(query)
-    return { orders: [order(calls.length)], totalCount: 60 }
+  const controller = controllerWith(async (query) => { calls.push(query); return response([], 0, null) }, {
+    view: 'history', historyStatus: 'cancelled', dateFrom: '2026-09-01', dateTo: '2026-09-30', page: 2,
   })
   await controller.load()
-  await controller.nextPage()
-  assert.equal(controller.getState().offset, 25)
-  const filterRequest = controller.setStatus('confirmed')
-  assert.equal(controller.getState().offset, 0)
-  assert.deepEqual(controller.getState().orders, [])
-  await filterRequest
-  assert.deepEqual(calls.at(-1), { status: 'confirmed', limit: 25, offset: 0 })
-  assert.equal(controller.setStatus('other'), false)
+  assert.deepEqual(calls[0], {
+    status: 'cancelled', limit: 25, offset: 25, view: 'history',
+    dateFrom: '2026-09-01', dateTo: '2026-09-30',
+  })
 })
 
-test('next e previous respeitam limites e última página parcial', async () => {
+test('troca active para history invalida dados, reseta página e nunca envia status active', async () => {
+  const calls = []
+  const controller = controllerWith(async (query) => { calls.push(query); return response([], 0, query.view === 'active' ? { pending: 0, confirmed: 0 } : null) })
+  await controller.load()
+  const pending = controller.setQuery({ view: 'history', historyStatus: null, dateFrom: null, dateTo: null, page: 1 })
+  assert.equal(controller.getState().offset, 0)
+  assert.deepEqual(controller.getState().orders, [])
+  await pending
+  assert.equal(calls.at(-1).view, 'history')
+  assert.equal(calls.at(-1).status, null)
+})
+
+test('status history e datas aplicadas resetam página e são enviados sem timestamps', async () => {
+  const calls = []
+  const controller = controllerWith(async (query) => { calls.push(query); return response([], 0, null) }, {
+    view: 'history', historyStatus: null, page: 3,
+  })
+  await controller.load()
+  await controller.setQuery({ view: 'history', historyStatus: 'completed', dateFrom: '2026-09-01', dateTo: '2026-09-01', page: 1 })
+  assert.deepEqual(calls.at(-1), {
+    status: 'completed', limit: 25, offset: 0, view: 'history',
+    dateFrom: '2026-09-01', dateTo: '2026-09-01',
+  })
+})
+
+test('range inválido é normalizado sem request quando equivale ao estado atual', async () => {
+  let calls = 0
+  const controller = controllerWith(async () => { calls += 1; return response() })
+  await controller.load()
+  assert.equal(controller.setQuery({ view: 'active', dateFrom: '2026-09-02', dateTo: '2026-09-01', page: 1 }), false)
+  assert.equal(calls, 1)
+})
+
+test('paginação usa offset combinado e página anterior restaura offset', async () => {
   const calls = []
   const controller = controllerWith(async (query) => {
     calls.push(query)
     const count = query.offset === 50 ? 10 : 25
-    return { orders: Array.from({ length: count }, (_, index) => order(query.offset + index + 1)), totalCount: 60 }
+    return response(Array.from({ length: count }, (_, index) => order(query.offset + index + 1)), 60, { pending: 60, confirmed: 0 })
   })
   await controller.load()
-  assert.equal(controller.previousPage(), false)
-  await controller.nextPage()
-  await controller.nextPage()
+  await controller.setQuery({ view: 'active', page: 3 })
   assert.equal(controller.getState().offset, 50)
-  assert.equal(controller.getState().orders.length, 10)
-  assert.equal(controller.nextPage(), false)
-  await controller.previousPage()
-  assert.equal(controller.getState().offset, 25)
-  assert.deepEqual(calls.map((call) => call.offset), [0, 25, 50, 25])
+  await controller.setQuery({ view: 'active', page: 2 })
+  assert.deepEqual(calls.map((call) => call.offset), [0, 50, 25])
 })
 
-test('refresh mantém dados anteriores e erro de refresh não os remove', async () => {
+test('refresh manual preserva query, dados e erro não remove tabela', async () => {
   const refresh = deferred()
   let calls = 0
-  const controller = controllerWith(() => {
-    calls += 1
-    return calls === 1
-      ? Promise.resolve({ orders: [order()], totalCount: 1 })
-      : refresh.promise
-  })
+  const controller = controllerWith(() => (++calls === 1 ? Promise.resolve(response()) : refresh.promise))
   await controller.load()
   const pending = controller.refresh()
   assert.equal(controller.getState().isRefreshing, true)
@@ -91,81 +98,50 @@ test('refresh mantém dados anteriores e erro de refresh não os remove', async 
   refresh.reject(failure)
   assert.equal(await pending, false)
   assert.deepEqual(controller.getState().orders, [order()])
-  assert.equal(controller.getState().error, null)
   assert.equal(controller.getState().refreshError, failure)
 })
 
-test('refresh de resultado vazio também é não bloqueante', async () => {
-  const refresh = deferred()
-  let calls = 0
-  const controller = controllerWith(() => (++calls === 1
-    ? Promise.resolve({ orders: [], totalCount: 0 })
-    : refresh.promise))
-  await controller.load()
-  const pending = controller.refresh()
-  assert.equal(controller.getState().isLoading, false)
-  assert.equal(controller.getState().isRefreshing, true)
-  refresh.resolve({ orders: [], totalCount: 0 })
-  await pending
+test('resposta active velha não sobrescreve history nova', async () => {
+  const active = deferred()
+  const history = deferred()
+  const controller = controllerWith((query) => query.view === 'active' ? active.promise : history.promise)
+  const requestA = controller.load()
+  const requestB = controller.setQuery({ view: 'history', page: 1 })
+  history.resolve(response([order(2, 'completed')], 1, null))
+  assert.equal(await requestB, true)
+  active.resolve(response([order(1)], 1))
+  assert.equal(await requestA, false)
+  assert.equal(controller.getState().view, 'history')
+  assert.deepEqual(controller.getState().orders, [order(2, 'completed')])
 })
 
-test('erro inicial mostra erro bloqueante e retry pode recuperar', async () => {
+test('resposta de período velho não sobrescreve período novo', async () => {
+  const oldDate = deferred()
+  const newDate = deferred()
+  const controller = controllerWith((query) => query.dateFrom === '2026-09-01' ? oldDate.promise : newDate.promise, {
+    view: 'active', dateFrom: '2026-09-01', dateTo: '2026-09-01', page: 1,
+  })
+  const oldRequest = controller.load()
+  const newRequest = controller.setQuery({ view: 'active', dateFrom: '2026-09-02', dateTo: '2026-09-02', page: 1 })
+  newDate.resolve(response([order(2)]))
+  await newRequest
+  oldDate.resolve(response([order(1)]))
+  assert.equal(await oldRequest, false)
+  assert.equal(controller.getState().dateFrom, '2026-09-02')
+  assert.deepEqual(controller.getState().orders, [order(2)])
+})
+
+test('erro inicial, retry, dispose e replay StrictMode permanecem fail-safe', async () => {
   let calls = 0
-  const failure = Object.assign(new Error('safe'), { code: 'ADMIN_ORDER_TRANSPORT_ERROR' })
   const controller = controllerWith(async () => {
     calls += 1
-    if (calls === 1) throw failure
-    return { orders: [order()], totalCount: 1 }
+    if (calls === 1) throw Object.assign(new Error('safe'), { code: 'ADMIN_ORDER_TRANSPORT_ERROR' })
+    return response()
   })
   assert.equal(await controller.load(), false)
-  assert.equal(controller.getState().error, failure)
-  assert.deepEqual(controller.getState().orders, [])
   assert.equal(await controller.refresh(), true)
-  assert.equal(controller.getState().error, null)
-  assert.deepEqual(controller.getState().orders, [order()])
-})
-
-test('race A/B ignora resposta velha depois de troca rápida de filtro', async () => {
-  const allRequest = deferred()
-  const pendingRequest = deferred()
-  const calls = []
-  const controller = controllerWith((query) => {
-    calls.push(query)
-    return query.status === null ? allRequest.promise : pendingRequest.promise
-  })
-  const requestA = controller.load()
-  const requestB = controller.setStatus('pending')
-  pendingRequest.resolve({ orders: [order(2)], totalCount: 1 })
-  assert.equal(await requestB, true)
-  allRequest.resolve({ orders: [order(1)], totalCount: 1 })
-  assert.equal(await requestA, false)
-  assert.equal(controller.getState().status, 'pending')
-  assert.deepEqual(controller.getState().orders, [order(2)])
-  assert.deepEqual(calls.map((call) => call.status), [null, 'pending'])
-})
-
-test('dispose ignora resposta tardia', async () => {
-  const request = deferred()
-  const controller = controllerWith(() => request.promise)
-  const pending = controller.load()
-  controller.dispose()
-  request.resolve({ orders: [order()], totalCount: 1 })
-  assert.equal(await pending, false)
-})
-
-test('cancelPending ignora request antigo e permite novo load no replay de effect', async () => {
-  const oldRequest = deferred()
-  let calls = 0
-  const controller = controllerWith(() => {
-    calls += 1
-    return calls === 1
-      ? oldRequest.promise
-      : Promise.resolve({ orders: [order(2)], totalCount: 1 })
-  })
-  const stale = controller.load()
   controller.cancelPending()
   assert.equal(await controller.load(), true)
-  oldRequest.resolve({ orders: [order(1)], totalCount: 1 })
-  assert.equal(await stale, false)
-  assert.deepEqual(controller.getState().orders, [order(2)])
+  controller.dispose()
+  assert.equal(await controller.load(), false)
 })

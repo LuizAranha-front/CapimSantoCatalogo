@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import AdminNavigation from '../../components/AdminNavigation.jsx'
 import {
   ADMIN_ORDER_STATUS_LABELS,
@@ -6,6 +6,7 @@ import {
   getAdminOrderLifecycleActions,
 } from '../../domain/adminOrderLifecycle.js'
 import { parseAdminOrderIdParam } from '../../domain/adminOrderRoute.js'
+import { buildAdminOrderListReturnUrl } from '../../domain/adminOrderListQuery.js'
 import { useAdminOrderDetail } from '../../hooks/useAdminOrderDetail.js'
 import {
   formatAdminOrderDate,
@@ -25,7 +26,7 @@ const CONFIRM_ACTION_LABELS = Object.freeze({
   complete: 'Concluir pedido',
 })
 
-function DetailError({ state }) {
+function DetailError({ state, returnUrl }) {
   const isNotFound = state.error?.code === 'ORDER_NOT_FOUND'
   return (
     <main className="admin-products-page admin-orders-page">
@@ -39,27 +40,27 @@ function DetailError({ state }) {
               Tentar novamente
             </button>
           )}
-          <Link className="admin-secondary-button" to="/admin/orders">Voltar para pedidos</Link>
+          <Link className="admin-secondary-button" to={returnUrl}>Voltar para pedidos</Link>
         </div>
       </section>
     </main>
   )
 }
 
-function InvalidOrderRoute() {
+function InvalidOrderRoute({ returnUrl }) {
   return (
     <main className="admin-products-page admin-orders-page">
       <AdminNavigation />
       <section className="empty-state" role="alert">
         <h1>Endereço de pedido inválido.</h1>
         <p>Use a lista administrativa para abrir um pedido.</p>
-        <Link className="admin-primary-button" to="/admin/orders">Voltar para pedidos</Link>
+        <Link className="admin-primary-button" to={returnUrl}>Voltar para pedidos</Link>
       </section>
     </main>
   )
 }
 
-function AdminOrderDetail({ orderId }) {
+function AdminOrderDetail({ orderId, returnUrl }) {
   const state = useAdminOrderDetail({ orderId })
 
   if (state.isLoading && !state.order) {
@@ -70,7 +71,7 @@ function AdminOrderDetail({ orderId }) {
       </main>
     )
   }
-  if (state.error && !state.order) return <DetailError state={state} />
+  if (state.error && !state.order) return <DetailError state={state} returnUrl={returnUrl} />
 
   const { order } = state
   if (!order) return null
@@ -111,7 +112,7 @@ function AdminOrderDetail({ orderId }) {
           >
             {state.isRefreshing ? 'Atualizando...' : 'Atualizar'}
           </button>
-          <Link className="admin-secondary-button" to="/admin/orders">Voltar para pedidos</Link>
+          <Link className="admin-secondary-button" to={returnUrl}>Voltar para pedidos</Link>
         </div>
       </header>
 
@@ -214,8 +215,12 @@ function AdminOrderDetail({ orderId }) {
 
 function AdminOrderDetailPage() {
   const { id } = useParams()
+  const { search } = useLocation()
   const orderId = parseAdminOrderIdParam(id)
-  return orderId === null ? <InvalidOrderRoute /> : <AdminOrderDetail orderId={orderId} />
+  const returnUrl = buildAdminOrderListReturnUrl(search)
+  return orderId === null
+    ? <InvalidOrderRoute returnUrl={returnUrl} />
+    : <AdminOrderDetail orderId={orderId} returnUrl={returnUrl} />
 }
 
 export default AdminOrderDetailPage

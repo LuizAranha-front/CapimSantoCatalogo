@@ -11,9 +11,16 @@ export const DEFAULT_ADMIN_RETURN_PATH = '/admin/products'
 const ADMIN_RETURN_PATH_PATTERN = /^\/admin\/(?:products(?:\/new|\/[1-9][0-9]*)?|orders(?:\/[1-9][0-9]*)?)$/
 
 export function getSafeAdminReturnPath(value) {
-  return typeof value === 'string' && ADMIN_RETURN_PATH_PATTERN.test(value)
-    ? value
-    : DEFAULT_ADMIN_RETURN_PATH
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('#')) {
+    return DEFAULT_ADMIN_RETURN_PATH
+  }
+  const url = new URL(value, 'https://admin.local')
+  if (url.origin !== 'https://admin.local' || !ADMIN_RETURN_PATH_PATTERN.test(url.pathname)) {
+    return DEFAULT_ADMIN_RETURN_PATH
+  }
+  return url.pathname.startsWith('/admin/orders') && url.search
+    ? `${url.pathname}${sanitizeAdminOrderListSearch(url.search)}`
+    : url.pathname
 }
 
 export function getAdminAuthDestination(flow, returnPath) {
@@ -55,3 +62,4 @@ export function getAdminAuthFlow(authState) {
     ? ADMIN_AUTH_FLOW.ADMIN
     : ADMIN_AUTH_FLOW.UNAUTHORIZED
 }
+import { sanitizeAdminOrderListSearch } from './adminOrderListQuery.js'

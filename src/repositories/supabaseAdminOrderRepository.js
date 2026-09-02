@@ -4,8 +4,10 @@ import {
   mapAdminOrderLifecycleResult,
   mapAdminOrderListResponse,
 } from '../domain/adminOrderMapper.js'
+import { getAdminOrderDateRangeError } from '../domain/adminOrderListQuery.js'
 
 const ORDER_STATUSES = new Set(['pending', 'confirmed', 'cancelled', 'completed'])
+const ORDER_VIEWS = new Set(['all', 'active', 'history'])
 const LIFECYCLE_ACTIONS = new Set(['confirm', 'cancel', 'complete'])
 
 export class AdminOrderRepositoryError extends Error {
@@ -94,9 +96,20 @@ export class SupabaseAdminOrderRepository {
     this.client = client
   }
 
-  async listOrders({ status = null, limit = 25, offset = 0 } = {}) {
+  async listOrders({
+    status = null,
+    limit = 25,
+    offset = 0,
+    view = 'all',
+    dateFrom = null,
+    dateTo = null,
+  } = {}) {
     try {
       if ((status !== null && !ORDER_STATUSES.has(status)) ||
+          !ORDER_VIEWS.has(view) ||
+          (view === 'active' && ['cancelled', 'completed'].includes(status)) ||
+          (view === 'history' && ['pending', 'confirmed'].includes(status)) ||
+          getAdminOrderDateRangeError(dateFrom, dateTo) !== null ||
           !Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
           !Number.isSafeInteger(offset) || offset < 0) {
         throw invalidInput('Informe filtros e paginação válidos.')
@@ -105,6 +118,9 @@ export class SupabaseAdminOrderRepository {
         status_filter: status,
         limit_count: limit,
         offset_count: offset,
+        view_filter: view,
+        date_from: dateFrom,
+        date_to: dateTo,
       })
       if (result?.error) throw result.error
       return mapAdminOrderListResponse(result?.data)

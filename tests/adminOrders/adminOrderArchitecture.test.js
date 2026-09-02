@@ -46,8 +46,9 @@ test('página e controller de lista não acessam detail, lifecycle, Supabase ou 
 })
 
 test('listagem mantém navegação, ação de detalhe e semântica responsiva acessível', async () => {
-  const [page, productPage, navigation, hook, css] = await Promise.all([
+  const [page, table, productPage, navigation, hook, css] = await Promise.all([
     readFile(new URL('src/pages/admin/AdminOrderListPage.jsx', root), 'utf8'),
+    readFile(new URL('src/components/admin/AdminOrderListTable.jsx', root), 'utf8'),
     readFile(new URL('src/pages/admin/ProductListPage.jsx', root), 'utf8'),
     readFile(new URL('src/components/AdminNavigation.jsx', root), 'utf8'),
     readFile(new URL('src/hooks/useAdminOrderList.js', root), 'utf8'),
@@ -56,10 +57,26 @@ test('listagem mantém navegação, ação de detalhe e semântica responsiva ac
   assert.match(page, /<AdminNavigation \/>/)
   assert.match(productPage, /<AdminNavigation \/>/)
   assert.match(navigation, /aria-current=/)
-  assert.match(page, /<table[\s\S]*<thead>[\s\S]*scope="col"/)
+  assert.match(table, /<table[\s\S]*<thead>[\s\S]*scope="col"/)
   assert.match(page, /aria-pressed=/)
-  assert.match(page, />Abrir<|\/admin\/orders\/\$\{/)
+  assert.match(table, />Abrir<|buildAdminOrderDetailUrl/)
   assert.match(css, /\.admin-table-scroll\s*\{[\s\S]*overflow-x: auto;/)
   assert.match(hook, /controller\.cancelPending\(\)/)
   assert.doesNotMatch(hook, /controller\.dispose\(\)/)
+  assert.doesNotMatch(`${page}${hook}`, /setInterval|setTimeout|visibilitychange|lastSyncedAt/)
+})
+
+test('visão operacional usa uma lista RPC, counts remotos, datas draft e seções', async () => {
+  const [page, controller, repository] = await Promise.all([
+    readFile(new URL('src/pages/admin/AdminOrderListPage.jsx', root), 'utf8'),
+    readFile(new URL('src/services/adminOrderListController.js', root), 'utf8'),
+    readFile(new URL('src/repositories/supabaseAdminOrderRepository.js', root), 'utf8'),
+  ])
+  assert.match(page, /Em andamento/)
+  assert.match(page, /Histórico/)
+  assert.match(page, /draftFrom/)
+  assert.match(page, /state\.counts\?\.pending/)
+  assert.match(page, /pendingOrders[\s\S]*confirmedOrders/)
+  assert.match(controller, /status: state\.view === 'history' \? state\.historyStatus : null/)
+  assert.equal((repository.match(/rpc\('admin_list_orders'/g) ?? []).length, 1)
 })

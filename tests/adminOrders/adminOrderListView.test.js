@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { getAdminNavigationSection } from '../../src/domain/adminNavigation.js'
 import {
-  ADMIN_ORDER_FILTERS,
+  ADMIN_ORDER_HISTORY_FILTERS,
   formatAdminOrderItemCount,
   getAdminOrderFulfillmentLabel,
 } from '../../src/domain/adminOrderListView.js'
@@ -18,12 +18,8 @@ test('navegação ativa apenas prefixos administrativos completos', () => {
 })
 
 test('filtros preservam valores técnicos e labels de apresentação', () => {
-  assert.deepEqual(ADMIN_ORDER_FILTERS.map(({ value }) => value), [
-    null, 'pending', 'confirmed', 'cancelled', 'completed',
-  ])
-  assert.deepEqual(ADMIN_ORDER_FILTERS.map(({ label }) => label), [
-    'Todos', 'Pendentes', 'Confirmados', 'Cancelados', 'Concluídos',
-  ])
+  assert.deepEqual(ADMIN_ORDER_HISTORY_FILTERS.map(({ value }) => value), [null, 'completed', 'cancelled'])
+  assert.deepEqual(ADMIN_ORDER_HISTORY_FILTERS.map(({ label }) => label), ['Todos', 'Concluídos', 'Cancelados'])
 })
 
 test('recebimento e contagem usam labels sem reinterpretar itemCount', () => {

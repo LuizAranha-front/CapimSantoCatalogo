@@ -12,7 +12,7 @@ function AdminRouteGuard() {
   const auth = useAuth()
   const location = useLocation()
   const flow = getAdminAuthFlow(auth)
-  const adminReturnTo = getSafeAdminReturnPath(location.pathname)
+  const adminReturnTo = getSafeAdminReturnPath(`${location.pathname}${location.search}`)
 
   if (flow === ADMIN_AUTH_FLOW.LOADING) {
     return (

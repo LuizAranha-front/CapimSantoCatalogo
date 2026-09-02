@@ -1,38 +1,43 @@
+import { useEffect, useState } from 'react'
 import AdminNavigation from '../../components/AdminNavigation.jsx'
-import { Link } from 'react-router-dom'
-import { ADMIN_ORDER_STATUS_LABELS, getAdminOrderErrorMessage } from '../../domain/adminOrderLifecycle.js'
-import {
-  ADMIN_ORDER_FILTERS,
-  formatAdminOrderItemCount,
-  getAdminOrderFulfillmentLabel,
-} from '../../domain/adminOrderListView.js'
+import AdminOrderListTable from '../../components/admin/AdminOrderListTable.jsx'
+import { serializeAdminOrderListQuery } from '../../domain/adminOrderListQuery.js'
+import { getAdminOrderErrorMessage } from '../../domain/adminOrderLifecycle.js'
+import { ADMIN_ORDER_HISTORY_FILTERS } from '../../domain/adminOrderListView.js'
 import { getAdminOrderPageState } from '../../domain/adminOrderPagination.js'
 import { useAdminOrderList } from '../../hooks/useAdminOrderList.js'
-import { formatAdminOrderDate } from '../../utils/adminOrderFormatters.js'
-import { formatCurrencyFromCents } from '../../utils/currency.js'
 
 function AdminOrderListPage() {
-  const {
-    orders,
-    totalCount,
-    status,
-    offset,
-    limit,
-    isLoading,
-    isRefreshing,
-    error,
-    refreshError,
-    refresh,
-    setStatus,
-    nextPage,
-    previousPage,
-  } = useAdminOrderList()
+  const state = useAdminOrderList()
+  const [draftFrom, setDraftFrom] = useState(state.query.dateFrom ?? '')
+  const [draftTo, setDraftTo] = useState(state.query.dateTo ?? '')
+  const [rangeError, setRangeError] = useState(null)
+
+  useEffect(() => {
+    setDraftFrom(state.query.dateFrom ?? '')
+    setDraftTo(state.query.dateTo ?? '')
+    setRangeError(null)
+  }, [state.query.dateFrom, state.query.dateTo])
+
   const pageState = getAdminOrderPageState({
-    offset,
-    limit,
-    totalCount,
-    currentCount: orders.length,
+    offset: state.offset, limit: state.limit, totalCount: state.totalCount,
+    currentCount: state.orders.length,
   })
+  const listSearch = serializeAdminOrderListQuery(state.query)
+  const pendingOrders = state.orders.filter((order) => order.status === 'pending')
+  const confirmedOrders = state.orders.filter((order) => order.status === 'confirmed')
+
+  const submitDates = (event) => {
+    event.preventDefault()
+    const result = state.applyDates(draftFrom || null, draftTo || null)
+    setRangeError(result.error)
+  }
+  const clearDates = () => {
+    setDraftFrom('')
+    setDraftTo('')
+    setRangeError(null)
+    state.clearDates()
+  }
 
   return (
     <main className="admin-products-page admin-orders-page">
@@ -41,126 +46,68 @@ function AdminOrderListPage() {
         <div>
           <p className="admin-eyebrow">Administração Cloud</p>
           <h1>Pedidos</h1>
-          <p className="admin-local-notice">
-            Consulte as solicitações recebidas. O status e os totais vêm do backend.
-          </p>
+          <p className="admin-local-notice">Acompanhe pedidos em andamento e consulte o histórico do backend.</p>
         </div>
         <div className="admin-list-actions">
-          <p className="admin-product-count">
-            Pedidos encontrados: <strong>{totalCount}</strong>
-          </p>
-          <button
-            className="admin-secondary-button"
-            type="button"
-            disabled={isLoading || isRefreshing}
-            onClick={() => void refresh()}
-          >
-            {isRefreshing ? 'Atualizando...' : 'Atualizar'}
+          <p className="admin-product-count">Pedidos encontrados: <strong>{state.totalCount}</strong></p>
+          <button className="admin-secondary-button" type="button" disabled={state.isLoading || state.isRefreshing} onClick={() => void state.refresh()}>
+            {state.isRefreshing ? 'Atualizando...' : 'Atualizar'}
           </button>
         </div>
       </header>
 
-      <section className="admin-order-filters" aria-label="Filtrar pedidos por status">
-        {ADMIN_ORDER_FILTERS.map((filter) => (
-          <button
-            key={filter.value ?? 'all'}
-            className={status === filter.value ? 'is-active' : ''}
-            type="button"
-            aria-pressed={status === filter.value}
-            onClick={() => void setStatus(filter.value)}
-          >
-            {filter.label}
-          </button>
-        ))}
-      </section>
+      <nav className="admin-order-view-switch" aria-label="Visão dos pedidos">
+        <button type="button" className={state.query.view === 'active' ? 'is-active' : ''} aria-pressed={state.query.view === 'active'} onClick={() => state.setView('active')}>Em andamento</button>
+        <button type="button" className={state.query.view === 'history' ? 'is-active' : ''} aria-pressed={state.query.view === 'history'} onClick={() => state.setView('history')}>Histórico</button>
+      </nav>
 
-      {isLoading ? (
-        <section className="empty-state" role="status">
-          <h2>Carregando pedidos...</h2>
+      <form className="admin-order-date-search" onSubmit={submitDates} noValidate>
+        <label>Data inicial<input type="date" value={draftFrom} onChange={(event) => setDraftFrom(event.target.value)} /></label>
+        <label>Data final<input type="date" value={draftTo} onChange={(event) => setDraftTo(event.target.value)} /></label>
+        <div className="admin-order-date-actions">
+          <button className="admin-primary-button" type="submit">Buscar</button>
+          <button className="admin-secondary-button" type="button" onClick={clearDates}>Limpar</button>
+        </div>
+        {rangeError && <p className="admin-order-date-error" role="alert">{rangeError}</p>}
+      </form>
+
+      {state.query.view === 'history' && (
+        <section className="admin-order-filters" aria-label="Filtrar histórico por status">
+          {ADMIN_ORDER_HISTORY_FILTERS.map((filter) => (
+            <button key={filter.value ?? 'all'} className={state.query.historyStatus === filter.value ? 'is-active' : ''} type="button" aria-pressed={state.query.historyStatus === filter.value} onClick={() => state.setHistoryStatus(filter.value)}>{filter.label}</button>
+          ))}
         </section>
-      ) : error ? (
+      )}
+
+      {state.isLoading ? (
+        <section className="empty-state" role="status"><h2>Carregando pedidos...</h2></section>
+      ) : state.error ? (
         <section className="empty-state" role="alert">
-          <h2>Não foi possível carregar os pedidos.</h2>
-          <p>{getAdminOrderErrorMessage(error)}</p>
-          <button className="admin-primary-button" type="button" onClick={() => void refresh()}>
-            Tentar novamente
-          </button>
+          <h2>Não foi possível carregar os pedidos.</h2><p>{getAdminOrderErrorMessage(state.error)}</p>
+          <button className="admin-primary-button" type="button" onClick={() => void state.refresh()}>Tentar novamente</button>
         </section>
       ) : (
         <>
-          {refreshError && (
-            <section className="admin-order-refresh-error" role="alert">
-              <p>{getAdminOrderErrorMessage(refreshError)}</p>
-              <button className="admin-secondary-button" type="button" onClick={() => void refresh()}>
-                Tentar atualizar novamente
-              </button>
-            </section>
-          )}
+          {state.refreshError && <section className="admin-order-refresh-error" role="alert"><p>{getAdminOrderErrorMessage(state.refreshError)}</p><button className="admin-secondary-button" type="button" onClick={() => void state.refresh()}>Tentar atualizar novamente</button></section>}
 
-          {orders.length === 0 ? (
+          {state.totalCount === 0 ? (
             <section className="empty-state" role="status">
-              <h2>Nenhum pedido encontrado.</h2>
+              <h2>{state.query.view === 'active' ? 'Nenhum pedido em andamento.' : 'Nenhum pedido encontrado no histórico.'}</h2>
+              {state.query.view === 'active' && <p>Pendentes 0 · Confirmados 0</p>}
             </section>
+          ) : state.query.view === 'active' ? (
+            <div className="admin-order-operational-sections">
+              {pendingOrders.length > 0 && <section className="admin-products-panel admin-order-status-section admin-order-pending-section" aria-labelledby="pending-orders-title"><h2 id="pending-orders-title">Pendentes <span>{state.counts?.pending ?? '—'}</span></h2><AdminOrderListTable orders={pendingOrders} listSearch={listSearch} label="Pedidos pendentes" /></section>}
+              {confirmedOrders.length > 0 && <section className="admin-products-panel admin-order-status-section" aria-labelledby="confirmed-orders-title"><h2 id="confirmed-orders-title">Confirmados <span>{state.counts?.confirmed ?? '—'}</span></h2><AdminOrderListTable orders={confirmedOrders} listSearch={listSearch} label="Pedidos confirmados" /></section>}
+            </div>
           ) : (
-            <section className="admin-products-panel" aria-labelledby="orders-table-title">
-              <h2 id="orders-table-title" className="visually-hidden">Lista de pedidos</h2>
-              <div className="admin-table-scroll">
-                <table className="admin-products-table admin-orders-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Código</th>
-                      <th scope="col">Cliente</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Recebimento</th>
-                      <th scope="col">Total</th>
-                      <th scope="col">Itens</th>
-                      <th scope="col">Data</th>
-                      <th scope="col">Ação</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {orders.map((order) => (
-                      <tr key={order.id}>
-                        <td className="admin-order-code">{order.orderCode}</td>
-                        <th scope="row">{order.customerName}</th>
-                        <td>
-                          <span className={`admin-status-badge admin-status-${order.status}`}>
-                            {ADMIN_ORDER_STATUS_LABELS[order.status]}
-                          </span>
-                        </td>
-                        <td>{getAdminOrderFulfillmentLabel(order.fulfillmentType)}</td>
-                        <td className="admin-price-cell">
-                          {formatCurrencyFromCents(order.totalCents)}
-                        </td>
-                        <td>{formatAdminOrderItemCount(order.itemCount)}</td>
-                        <td>{formatAdminOrderDate(order.createdAt)}</td>
-                        <td><Link className="admin-edit-link" to={`/admin/orders/${order.id}`}>Abrir</Link></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            <section className="admin-products-panel" aria-labelledby="history-orders-title"><h2 id="history-orders-title" className="visually-hidden">Histórico de pedidos</h2><AdminOrderListTable orders={state.orders} listSearch={listSearch} label="Histórico de pedidos" /></section>
           )}
 
           <nav className="admin-order-pagination" aria-label="Paginação de pedidos">
-            <button
-              className="admin-secondary-button"
-              type="button"
-              disabled={!pageState.hasPrevious || isRefreshing}
-              onClick={() => void previousPage()}
-            >
-              Anterior
-            </button>
+            <button className="admin-secondary-button" type="button" disabled={!pageState.hasPrevious || state.isRefreshing} onClick={state.previousPage}>Anterior</button>
             <span>Página {pageState.page} de {pageState.totalPages}</span>
-            <button
-              className="admin-secondary-button"
-              type="button"
-              disabled={!pageState.hasNext || isRefreshing}
-              onClick={() => void nextPage()}
-            >
-              Próxima
-            </button>
+            <button className="admin-secondary-button" type="button" disabled={!pageState.hasNext || state.isRefreshing} onClick={state.nextPage}>Próxima</button>
           </nav>
         </>
       )}

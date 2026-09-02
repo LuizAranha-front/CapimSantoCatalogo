@@ -105,6 +105,18 @@ test('return path aceita somente as rotas administrativas aprovadas', () => {
   }
 })
 
+test('return path preserva somente query allowlisted de pedidos', () => {
+  assert.equal(
+    getSafeAdminReturnPath('/admin/orders?view=history&status=cancelled&from=2026-09-01&page=2&token=secret'),
+    '/admin/orders?view=history&status=cancelled&from=2026-09-01&page=2',
+  )
+  assert.equal(
+    getSafeAdminReturnPath('/admin/orders/5?view=active&to=2026-09-02&page=1'),
+    '/admin/orders/5?view=active&to=2026-09-02&page=1',
+  )
+  assert.equal(getSafeAdminReturnPath('/admin/products?token=secret'), '/admin/products')
+})
+
 test('return path rejeita rotas MFA, URLs externas e formatos inválidos', () => {
   for (const unsafePath of [
     '/admin/mfa', '/admin/mfa/setup', '/admin/products/0', '/admin/products/abc',

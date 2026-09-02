@@ -16,6 +16,7 @@ function listResponse() {
       itemCount: 1, createdAt: timestamp, updatedAt: timestamp,
     }],
     totalCount: 1,
+    counts: null,
   }
 }
 
@@ -53,20 +54,29 @@ function clientWith(response) {
 test('list chama exatamente um RPC com filtro e paginação e mapeia', async () => {
   const client = clientWith({ data: listResponse(), error: null })
   const result = await new SupabaseAdminOrderRepository(client)
-    .listOrders({ status: 'pending', limit: 25, offset: 50 })
+    .listOrders({ status: 'cancelled', limit: 25, offset: 50, view: 'history', dateFrom: '2026-09-01', dateTo: '2026-09-30' })
   assert.equal(result.totalCount, 1)
   assert.deepEqual(client.calls, [{
     name: 'admin_list_orders',
-    args: { status_filter: 'pending', limit_count: 25, offset_count: 50 },
+    args: {
+      status_filter: 'cancelled', limit_count: 25, offset_count: 50,
+      view_filter: 'history', date_from: '2026-09-01', date_to: '2026-09-30',
+    },
   }])
 })
 
 test('list usa defaults locais e rejeita filtros sem chamar backend', async () => {
   const client = clientWith({ data: listResponse(), error: null })
   await new SupabaseAdminOrderRepository(client).listOrders()
-  assert.deepEqual(client.calls[0].args, { status_filter: null, limit_count: 25, offset_count: 0 })
+  assert.deepEqual(client.calls[0].args, {
+    status_filter: null, limit_count: 25, offset_count: 0,
+    view_filter: 'all', date_from: null, date_to: null,
+  })
   for (const options of [
-    { status: 'other' }, { limit: 0 }, { limit: 101 }, { offset: -1 },
+    { status: 'other' }, { view: 'other' }, { status: 'cancelled', view: 'active' },
+    { status: 'pending', view: 'history' }, { dateFrom: '01/09/2026' },
+    { dateFrom: '2026-09-02', dateTo: '2026-09-01' },
+    { limit: 0 }, { limit: 101 }, { offset: -1 },
   ]) {
     await assert.rejects(
       new SupabaseAdminOrderRepository(client).listOrders(options),

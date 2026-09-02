@@ -39,3 +39,11 @@ test('detail bloqueia lifecycle e distingue incerteza durante recovery de falha 
   assert.match(source, /Não foi possível confirmar o estado atual do pedido/)
   assert.match(source, /state\.remoteStateUncertain \|\| state\.remoteConfirmationFailed/)
 })
+
+test('detail preserva contexto allowlisted da listagem sem history.back', async () => {
+  const source = await readFile(pageUrl, 'utf8')
+  assert.match(source, /useLocation/)
+  assert.match(source, /buildAdminOrderListReturnUrl\(search\)/)
+  assert.match(source, /to=\{returnUrl\}/)
+  assert.doesNotMatch(source, /history\.back|navigate\(-1\)/)
+})

@@ -61,9 +61,17 @@ test('mapeia lista sem expandir PII e preserva snapshots', () => {
   const result = mapAdminOrderListResponse({
     orders: [listOrder({ phone: 'secret', notes: 'secret', street: 'secret' })],
     totalCount: 7,
+    counts: { pending: 5, confirmed: 2 },
   })
-  assert.deepEqual(result, { orders: [listOrder()], totalCount: 7 })
+  assert.deepEqual(result, { orders: [listOrder()], totalCount: 7, counts: { pending: 5, confirmed: 2 } })
   assert.equal(Object.hasOwn(result.orders[0], 'phone'), false)
+})
+
+test('lista aceita counts null e rejeita counts ausente ou malformado', () => {
+  assert.equal(mapAdminOrderListResponse({ orders: [], totalCount: 0, counts: null }).counts, null)
+  for (const counts of [undefined, {}, { pending: -1, confirmed: 0 }, { pending: 1.5, confirmed: 0 }, { pending: 0, confirmed: '1' }]) {
+    assert.throws(() => mapAdminOrderListResponse({ orders: [], totalCount: 0, counts }), AdminOrderMappingError)
+  }
 })
 
 test('lista rejeita root, item, enum, timestamp e centavos inválidos', () => {
@@ -75,7 +83,7 @@ test('lista rejeita root, item, enum, timestamp e centavos inválidos', () => {
     { createdAt: 'invalid' }, { totalCents: Number.MAX_SAFE_INTEGER + 1 },
   ]) {
     assert.throws(
-      () => mapAdminOrderListResponse({ orders: [listOrder(overrides)], totalCount: 1 }),
+      () => mapAdminOrderListResponse({ orders: [listOrder(overrides)], totalCount: 1, counts: null }),
       AdminOrderMappingError,
     )
   }

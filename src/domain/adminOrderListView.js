@@ -1,9 +1,7 @@
-export const ADMIN_ORDER_FILTERS = Object.freeze([
+export const ADMIN_ORDER_HISTORY_FILTERS = Object.freeze([
   Object.freeze({ value: null, label: 'Todos' }),
-  Object.freeze({ value: 'pending', label: 'Pendentes' }),
-  Object.freeze({ value: 'confirmed', label: 'Confirmados' }),
-  Object.freeze({ value: 'cancelled', label: 'Cancelados' }),
   Object.freeze({ value: 'completed', label: 'Concluídos' }),
+  Object.freeze({ value: 'cancelled', label: 'Cancelados' }),
 ])
 
 export function getAdminOrderFulfillmentLabel(type) {

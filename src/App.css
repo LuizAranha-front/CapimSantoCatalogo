@@ -1361,6 +1361,7 @@
   color: #244720;
 }
 
+.admin-order-view-switch,
 .admin-order-filters {
   display: flex;
   flex-wrap: wrap;
@@ -1368,6 +1369,7 @@
   margin-bottom: 18px;
 }
 
+.admin-order-view-switch button,
 .admin-order-filters button {
   border: 1px solid #bfd1bd;
   border-radius: 999px;
@@ -1379,10 +1381,92 @@
   cursor: pointer;
 }
 
+.admin-order-view-switch button.is-active,
 .admin-order-filters button.is-active {
   border-color: #526d34;
   background: #526d34;
   color: #fff;
+}
+
+.admin-order-date-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 16px;
+  border: 1px solid #d9e6d6;
+  border-radius: 14px;
+  background: #f8fbf7;
+}
+
+.admin-order-date-search label {
+  display: grid;
+  gap: 6px;
+  color: #415f3b;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.admin-order-date-search input {
+  min-height: 42px;
+  border: 1px solid #bfd1bd;
+  border-radius: 9px;
+  padding: 8px 10px;
+  background: #fff;
+  color: #244720;
+  font: inherit;
+}
+
+.admin-order-date-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-order-date-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: #78483e;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.admin-order-operational-sections {
+  display: grid;
+  gap: 18px;
+}
+
+.admin-order-status-section h2 {
+  margin: 0;
+  padding: 16px 18px;
+  border-bottom: 1px solid #d9e6d6;
+  color: #315c2a;
+  font-size: 1rem;
+}
+
+.admin-order-status-section h2 span {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 28px;
+  margin-left: 6px;
+  border-radius: 999px;
+  padding: 3px 8px;
+  background: #edf5ea;
+  font-size: 0.78rem;
+}
+
+.admin-order-pending-section {
+  border-color: #d8cfaa;
+  box-shadow: 0 8px 24px rgb(108 91 32 / 8%);
+}
+
+.admin-order-pending-section h2 {
+  color: #6c5b20;
+}
+
+.admin-order-pending-section h2 span {
+  background: #fff8d9;
 }
 
 .admin-orders-table {
@@ -2252,6 +2336,15 @@
     align-items: stretch;
     flex-direction: column;
     text-align: center;
+  }
+
+  .admin-order-date-search {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .admin-order-date-actions > button {
+    flex: 1 1 120px;
   }
 
   .admin-order-section-grid {
