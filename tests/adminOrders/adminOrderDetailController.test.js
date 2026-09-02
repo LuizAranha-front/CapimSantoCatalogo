@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { SupabaseAdminOrderRepository } from '../../src/repositories/supabaseAdminOrderRepository.js'
 import { createAdminOrderDetailController } from '../../src/services/adminOrderDetailController.js'
 
 function deferred() {
@@ -158,6 +159,73 @@ test('ORDER_STALE informa, recarrega nova version e nunca repete mutation', asyn
   assert.equal(controller.getState().lifecycleConflict.reloadFailed, false)
   assert.equal(controller.getState().confirmationIntent, null)
   assert.equal(controller.getState().requiresReload, false)
+})
+
+test('PostgREST ORDER_STALE percorre repository, controller e subscriber sem perder conflito', async () => {
+  const rpcCalls = []
+  let reads = 0
+  const client = {
+    schema(schema) {
+      assert.equal(schema, 'api')
+      return {
+        async rpc(name, args) {
+          rpcCalls.push({ name, args })
+          if (name === 'admin_change_order_lifecycle') {
+            return {
+              data: null,
+              error: {
+                code: '40001',
+                message: 'ORDER_STALE',
+                details: 'The row version no longer matches.',
+                hint: 'Reload the order and retry explicitly.',
+              },
+            }
+          }
+          reads += 1
+          return {
+            data: detail({
+              status: reads === 1 ? 'pending' : 'confirmed',
+              version: reads === 1 ? 1 : 2,
+            }),
+            error: null,
+          }
+        },
+      }
+    },
+  }
+  const controller = createAdminOrderDetailController({
+    orderId: 7,
+    loadRepository: async () => new SupabaseAdminOrderRepository(client),
+  })
+  const snapshots = []
+  const unsubscribe = controller.subscribe((snapshot) => snapshots.push(snapshot))
+
+  assert.equal(await controller.load(), true)
+  rpcCalls.length = 0
+  assert.equal(controller.startConfirmation('confirm'), true)
+  assert.equal(await controller.executeLifecycle('confirm'), false)
+  unsubscribe()
+
+  const submittingIndex = snapshots.findIndex((snapshot) =>
+    snapshot.order?.status === 'pending' && snapshot.isMutating)
+  const conflictIndex = snapshots.findIndex((snapshot) =>
+    snapshot.lifecycleConflict?.code === 'ORDER_STALE' && !snapshot.isRefreshing)
+  const reloadingIndex = snapshots.findIndex((snapshot) =>
+    snapshot.lifecycleConflict?.code === 'ORDER_STALE' && snapshot.isRefreshing)
+  const recoveredIndex = snapshots.findIndex((snapshot) =>
+    snapshot.order?.status === 'confirmed' && snapshot.order.version === 2 &&
+    snapshot.lifecycleConflict?.code === 'ORDER_STALE' && !snapshot.isRefreshing)
+
+  assert.ok(submittingIndex >= 0)
+  assert.ok(conflictIndex > submittingIndex)
+  assert.ok(reloadingIndex > conflictIndex)
+  assert.ok(recoveredIndex > reloadingIndex)
+  assert.notEqual(snapshots[conflictIndex - 1], snapshots[conflictIndex])
+  assert.notEqual(snapshots[conflictIndex], snapshots[reloadingIndex])
+  assert.notEqual(snapshots[reloadingIndex], snapshots[recoveredIndex])
+  assert.equal(snapshots[recoveredIndex].successMessage, null)
+  assert.equal(rpcCalls.filter(({ name }) => name === 'admin_change_order_lifecycle').length, 1)
+  assert.equal(rpcCalls.filter(({ name }) => name === 'admin_get_order').length, 1)
 })
 
 test('conflito com reload automático falho bloqueia até refresh manual bem-sucedido', async () => {
