@@ -1,0 +1,10 @@
+\set ON_ERROR_STOP on
+\ir migrations/000_roles_extensions.sql
+\ir migrations/010_catalog_domain.sql
+\ir migrations/020_domain_helpers.sql
+\ir migrations/030_public_catalog.sql
+\ir migrations/040_orders_domain.sql
+\ir migrations/050_create_order.sql
+\ir migrations/060_local1_domain_verification.sql
+\ir migrations/090_privileges.sql
+

@@ -1,0 +1,10 @@
+\set ON_ERROR_STOP on
+select (select count(*)=1 from private.orders where idempotency_key='92000000-0000-0000-0000-000000000001') and
+       (select count(*)=1 from private.categories where id='concurrency-test') and
+       to_regprocedure('api.create_order(jsonb)') is not null as restore_ok \gset
+\if :restore_ok
+  \echo 'PASS: restored schema, functions, and LOCAL-1 fixtures are complete.'
+\else
+  \echo 'Restore check failed.'
+  \quit 4
+\endif
