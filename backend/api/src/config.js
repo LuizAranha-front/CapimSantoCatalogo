@@ -1,0 +1,56 @@
+export class ApiConfigError extends Error {
+  constructor(code, message) {
+    super(message)
+    this.name = 'ApiConfigError'
+    this.code = code
+  }
+}
+
+function required(env, name) {
+  const value = env?.[name]
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new ApiConfigError(`MISSING_${name}`, `${name} is required.`)
+  }
+  return value.trim()
+}
+
+function positiveInteger(env, name, fallback) {
+  const value = env?.[name]
+  if (value === undefined || value === '') return fallback
+  const number = Number(value)
+  if (!Number.isSafeInteger(number) || number <= 0) {
+    throw new ApiConfigError(`INVALID_${name}`, `${name} must be a positive integer.`)
+  }
+  return number
+}
+
+function httpOrigin(value) {
+  let url
+  try { url = new URL(value) } catch { throw new ApiConfigError('INVALID_APP_ORIGIN', 'APP_ORIGIN is invalid.') }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new ApiConfigError('INVALID_APP_ORIGIN', 'APP_ORIGIN must be an HTTP origin.')
+  }
+  return url.origin
+}
+
+function databaseUrl(value) {
+  let url
+  try { url = new URL(value) } catch { throw new ApiConfigError('INVALID_DATABASE_URL', 'DATABASE_URL is invalid.') }
+  if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.username || !url.pathname.slice(1)) {
+    throw new ApiConfigError('INVALID_DATABASE_URL', 'DATABASE_URL must identify PostgreSQL credentials and database.')
+  }
+  return value
+}
+
+export function loadApiConfig(env = process.env) {
+  return Object.freeze({
+    databaseUrl: databaseUrl(required(env, 'DATABASE_URL')),
+    host: required(env, 'API_HOST'),
+    port: positiveInteger(env, 'API_PORT', 3100),
+    appOrigin: httpOrigin(required(env, 'APP_ORIGIN')),
+    nodeEnv: env.NODE_ENV === 'production' ? 'production' : 'development',
+    dbConnectionTimeoutMs: positiveInteger(env, 'DB_CONNECTION_TIMEOUT_MS', 2000),
+    dbStatementTimeoutMs: positiveInteger(env, 'DB_STATEMENT_TIMEOUT_MS', 3000),
+  })
+}
+

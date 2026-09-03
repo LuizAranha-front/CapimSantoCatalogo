@@ -22,7 +22,7 @@ switch ($args[0]) {
   'up' { Invoke-Compose @('up','-d','postgres'); Wait-Postgres }
   'migrate' {
     Wait-Postgres
-    Invoke-Compose @('exec','-T','postgres','sh','-c','psql -v ON_ERROR_STOP=1 -v expected_database="$POSTGRES_DB" -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/migrate.sql')
+    Invoke-Compose @('exec','-T','postgres','sh','-c','psql -v ON_ERROR_STOP=1 -v expected_database="$POSTGRES_DB" -v api_password="$CATALOG_API_PASSWORD" -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/migrate.sql')
   }
   'test' {
     Wait-Postgres
@@ -42,4 +42,3 @@ switch ($args[0]) {
   'down' { Invoke-Compose @('down') }
   default { throw 'Usage: localdb.ps1 up|migrate|test|dump-restore|reset|down' }
 }
-

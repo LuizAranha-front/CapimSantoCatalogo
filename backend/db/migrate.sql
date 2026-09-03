@@ -7,4 +7,4 @@
 \ir migrations/050_create_order.sql
 \ir migrations/060_local1_domain_verification.sql
 \ir migrations/090_privileges.sql
-
+\ir migrations/095_local_api_login.sql

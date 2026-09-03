@@ -1,4 +1,17 @@
 export async function loadPublicCatalogSnapshot(repository) {
+  if (repository && typeof repository.loadSnapshot === 'function') {
+    const snapshot = await repository.loadSnapshot()
+    if (
+      !snapshot ||
+      !Array.isArray(snapshot.categories) ||
+      !Array.isArray(snapshot.products) ||
+      !Array.isArray(snapshot.inventory)
+    ) {
+      throw new TypeError('O snapshot público retornado é inválido.')
+    }
+    return snapshot
+  }
+
   if (
     !repository ||
     typeof repository.listCategories !== 'function' ||

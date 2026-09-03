@@ -14,7 +14,12 @@ select pg_temp.assert_true(to_regprocedure('extensions.digest(bytea,text)') is n
 select pg_temp.assert_true(to_regclass('auth.users') is null, '04 auth.users absent');
 select pg_temp.assert_true(not exists(select 1 from pg_roles where rolname in ('anon','authenticated')), '05 PostgREST roles absent');
 select pg_temp.assert_true(exists(select 1 from pg_roles where rolname='catalog_owner' and not rolsuper and not rolcanlogin), '06 owner restricted');
-select pg_temp.assert_true(exists(select 1 from pg_roles where rolname='catalog_runtime_api' and not rolsuper and not rolcanlogin), '07 runtime restricted');
+select pg_temp.assert_true(
+  exists(select 1 from pg_roles where rolname='catalog_runtime_api' and not rolsuper and not rolcanlogin)
+  and exists(select 1 from pg_roles where rolname='catalog_api_local' and not rolsuper and not rolcreatedb and not rolcreaterole and rolcanlogin and rolinherit)
+  and pg_has_role('catalog_api_local', 'catalog_runtime_api', 'member'),
+  '07 runtime group and API login restricted'
+);
 select pg_temp.assert_true(not has_table_privilege('catalog_runtime_api','private.orders','select'), '08 no direct order select');
 select pg_temp.assert_true(not has_table_privilege('catalog_runtime_api','private.orders','insert'), '09 no direct order insert');
 select pg_temp.assert_true(not has_table_privilege('catalog_runtime_api','private.orders','update'), '10 no direct order update');

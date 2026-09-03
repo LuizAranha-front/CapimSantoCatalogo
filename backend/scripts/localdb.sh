@@ -14,7 +14,7 @@ wait_healthy() {
 }
 case "${1:-}" in
   up) compose up -d postgres; wait_healthy ;;
-  migrate) wait_healthy; compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -v expected_database="$POSTGRES_DB" -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/migrate.sql' ;;
+  migrate) wait_healthy; compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -v expected_database="$POSTGRES_DB" -v api_password="$CATALOG_API_PASSWORD" -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/migrate.sql' ;;
   test) wait_healthy; compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/tests/001_portability_smoke.sql' ;;
   dump-restore) wait_healthy; compose exec -T postgres sh -c 'set -eu; test "$POSTGRES_DB" = capim_santo_local; rm -f /tmp/local1.dump; pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/local1.dump; dropdb --if-exists -U "$POSTGRES_USER" capim_santo_restore_check; createdb -U "$POSTGRES_USER" capim_santo_restore_check; pg_restore -U "$POSTGRES_USER" -d capim_santo_restore_check /tmp/local1.dump; psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d capim_santo_restore_check -f /workspace/db/tests/002_restore_check.sql; dropdb -U "$POSTGRES_USER" capim_santo_restore_check; rm -f /tmp/local1.dump' ;;
   reset)
@@ -24,4 +24,3 @@ case "${1:-}" in
   down) compose down ;;
   *) echo 'Usage: localdb.sh up|migrate|test|dump-restore|reset|down' >&2; exit 2 ;;
 esac
-

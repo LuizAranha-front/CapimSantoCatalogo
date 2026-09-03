@@ -6,5 +6,5 @@ select (select count(*)=1 from private.orders where idempotency_key='92000000-00
   \echo 'PASS: restored schema, functions, and LOCAL-1 fixtures are complete.'
 \else
   \echo 'Restore check failed.'
-  \quit 4
+  do $$ begin raise exception 'Restore check failed.'; end $$;
 \endif
