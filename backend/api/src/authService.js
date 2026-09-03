@@ -83,7 +83,30 @@ export function createAuthService({ database, config, limiter = createLoginLimit
     )
     return { token, row: result.rows?.[0]?.session ?? null }
   }
+  const requireSessionCsrf = (request, row) => {
+    const supplied = request.headers['x-csrf-token']
+    const suppliedHash = typeof supplied === 'string' ? digest(supplied) : Buffer.alloc(0)
+    const expected = Buffer.from(row.csrfHash, 'hex')
+    if (suppliedHash.length !== expected.length || !timingSafeEqual(suppliedHash, expected)) {
+      throw new ApiError('CSRF_INVALID', 'business', 403, 'Invalid CSRF token.')
+    }
+  }
   return {
+    async authorize(request, { write = false } = {}) {
+      if (write) requireOrigin(request)
+      const { token, row } = await resolve(request)
+      if (!row) {
+        let code = 'AUTH_REQUIRED'
+        if (token) {
+          const result = await database.query('select api.local_admin_session_denial($1::bytea) as denial', [digest(token)])
+          if (result.rows?.[0]?.denial === 'ACTIVE_ADMIN_REQUIRED') code = 'ACTIVE_ADMIN_REQUIRED'
+        }
+        throw new ApiError(code, 'business', code === 'ACTIVE_ADMIN_REQUIRED' ? 403 : 401,
+          code === 'ACTIVE_ADMIN_REQUIRED' ? 'Administrador ativo obrigatorio.' : 'Autenticacao obrigatoria.')
+      }
+      if (write) requireSessionCsrf(request, row)
+      return { actorId: row.id }
+    },
     async login(request, reply) {
       requireOrigin(request)
       const email = typeof request.body?.email === 'string' ? request.body.email.trim().toLowerCase() : ''

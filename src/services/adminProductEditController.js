@@ -5,8 +5,8 @@ const INITIAL_STATE = Object.freeze({
 })
 
 async function loadDefaultRepository() {
-  const { createSupabaseAdminCatalogRepository } = await import('../repositories/supabaseAdminCatalogRepository.js')
-  return createSupabaseAdminCatalogRepository()
+  const { getAdminCatalogRepository } = await import('../repositories/index.js')
+  return getAdminCatalogRepository()
 }
 
 const safeError = (code) => Object.assign(new Error('safe'), { code })

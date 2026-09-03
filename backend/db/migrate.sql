@@ -9,3 +9,4 @@
 \ir migrations/090_privileges.sql
 \ir migrations/095_local_api_login.sql
 \ir migrations/100_local_admin_auth.sql
+\ir migrations/110_local_admin_catalog.sql

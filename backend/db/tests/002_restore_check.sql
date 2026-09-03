@@ -4,7 +4,8 @@ select (select count(*)=1 from private.orders where idempotency_key='92000000-00
        to_regprocedure('api.create_order(jsonb)') is not null and
        to_regclass('private.local_admin_identities') is not null and
        to_regclass('private.local_admin_sessions') is not null and
-       to_regprocedure('api.local_admin_session_resolve(bytea,integer)') is not null as restore_ok \gset
+       to_regprocedure('api.local_admin_session_resolve(bytea,integer)') is not null and
+       to_regprocedure('api.local4_admin_catalog(uuid)') is not null as restore_ok \gset
 \if :restore_ok
   \echo 'PASS: restored schema, functions, and LOCAL-1 fixtures are complete.'
 \else

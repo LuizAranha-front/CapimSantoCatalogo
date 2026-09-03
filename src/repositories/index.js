@@ -1,6 +1,7 @@
 let publicCatalogRepositoryPromise
 let orderRepositoryPromise
 let adminOrderRepositoryPromise
+let adminCatalogRepositoryPromise
 
 async function loadPublicCatalogRepository(env = import.meta.env) {
   const { getBackendConfig } = await import('../config/backendConfig.js')
@@ -36,7 +37,11 @@ export function createPublicCatalogRepositoryLoader(env) {
 
 export function getOrderRepository() {
   orderRepositoryPromise ??= import('./supabaseOrderRepository.js')
-    .then(({ createSupabaseOrderRepository }) => createSupabaseOrderRepository())
+    .then(async ({ createSupabaseOrderRepository }) => {
+      const { getBackendConfig } = await import('../config/backendConfig.js')
+      if (getBackendConfig().driver === 'http') throw Object.assign(new Error('Orders HTTP is not implemented.'), { code: 'HTTP_ORDERS_NOT_IMPLEMENTED' })
+      return createSupabaseOrderRepository()
+    })
     .catch((error) => {
       orderRepositoryPromise = undefined
       throw error
@@ -46,10 +51,38 @@ export function getOrderRepository() {
 
 export function getAdminOrderRepository() {
   adminOrderRepositoryPromise ??= import('./supabaseAdminOrderRepository.js')
-    .then(({ createSupabaseAdminOrderRepository }) => createSupabaseAdminOrderRepository())
+    .then(async ({ createSupabaseAdminOrderRepository }) => {
+      const { getBackendConfig } = await import('../config/backendConfig.js')
+      if (getBackendConfig().driver === 'http') throw Object.assign(new Error('Admin orders HTTP is not implemented.'), { code: 'HTTP_ADMIN_ORDERS_NOT_IMPLEMENTED' })
+      return createSupabaseAdminOrderRepository()
+    })
     .catch((error) => {
       adminOrderRepositoryPromise = undefined
       throw error
     })
   return adminOrderRepositoryPromise
+}
+
+async function loadAdminCatalogRepository(env = import.meta.env) {
+  const { getBackendConfig } = await import('../config/backendConfig.js')
+  const config = getBackendConfig(env)
+  if (config.driver === 'http') {
+    const { createHttpAdminCatalogRepository } = await import('./httpAdminCatalogRepository.js')
+    return createHttpAdminCatalogRepository({ apiBaseUrl: config.apiBaseUrl })
+  }
+  const { createSupabaseAdminCatalogRepository } = await import('./supabaseAdminCatalogRepository.js')
+  return createSupabaseAdminCatalogRepository()
+}
+
+export function getAdminCatalogRepository() {
+  adminCatalogRepositoryPromise ??= loadAdminCatalogRepository().catch((error) => {
+    adminCatalogRepositoryPromise = undefined
+    throw error
+  })
+  return adminCatalogRepositoryPromise
+}
+
+export function createAdminCatalogRepositoryLoader(env) {
+  let promise
+  return () => promise ??= loadAdminCatalogRepository(env).catch((error) => { promise = undefined; throw error })
 }

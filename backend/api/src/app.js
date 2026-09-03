@@ -4,12 +4,14 @@ import { createCatalogRepository } from './catalogRepository.js'
 import { createDatabase } from './database.js'
 import { ApiError, errorEnvelope } from './errors.js'
 import { createAuthService } from './authService.js'
+import { createAdminCatalogService } from './adminCatalogService.js'
 
 export async function buildApp(options) {
   const config = options.config
   const database = options.database ?? createDatabase(config)
   const catalogRepository = options.catalogRepository ?? createCatalogRepository(database)
   const authService = options.authService ?? createAuthService({ database, config })
+  const adminCatalogService = options.adminCatalogService ?? createAdminCatalogService(database)
   const app = Fastify({
     logger: options.logger ?? {
       level: config.nodeEnv === 'production' ? 'info' : 'debug',
@@ -26,7 +28,7 @@ export async function buildApp(options) {
     origin(origin, callback) {
       callback(null, origin === undefined || origin === config.appOrigin)
     },
-    methods: ['GET', 'HEAD', 'POST', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Accept', 'Content-Type', 'X-CSRF-Token'],
     credentials: true,
     strictPreflight: true,
@@ -65,6 +67,33 @@ export async function buildApp(options) {
   app.get('/api/admin/session', async (request) => authService.recover(request))
   app.delete('/api/admin/session', async (request, reply) => authService.logout(request, reply))
 
+  const positiveInteger = { type: 'integer', minimum: 1 }
+  const adminWrite = async (request) => authService.authorize(request, { write: true })
+  app.get('/api/admin/catalog', async (request) => {
+    const { actorId } = await authService.authorize(request)
+    return adminCatalogService.read(actorId)
+  })
+  app.post('/api/admin/categories', { schema: { body: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string', minLength: 1, maxLength: 160 } } } } }, async (request) => {
+    const { actorId } = await adminWrite(request)
+    return adminCatalogService.createCategory(actorId, request.body.name)
+  })
+  app.post('/api/admin/products', { schema: { body: { type: 'object', additionalProperties: true } } }, async (request) => {
+    const { actorId } = await adminWrite(request)
+    return adminCatalogService.createProduct(actorId, request.body)
+  })
+  app.patch('/api/admin/products/:id', { schema: { params: { type: 'object', required: ['id'], properties: { id: positiveInteger } }, body: { type: 'object', additionalProperties: false, required: ['expectedVersion', 'patch'], properties: { expectedVersion: positiveInteger, patch: { type: 'object' } } } } }, async (request) => {
+    const { actorId } = await adminWrite(request)
+    return adminCatalogService.updateProduct(actorId, request.params.id, request.body.expectedVersion, request.body.patch)
+  })
+  app.post('/api/admin/products/:id/lifecycle', { schema: { params: { type: 'object', required: ['id'], properties: { id: positiveInteger } }, body: { type: 'object', additionalProperties: false, required: ['expectedVersion', 'action'], properties: { expectedVersion: positiveInteger, action: { type: 'string', enum: ['publish', 'deactivate', 'reactivate', 'archive'] } } } } }, async (request) => {
+    const { actorId } = await adminWrite(request)
+    return adminCatalogService.lifecycle(actorId, request.params.id, request.body.expectedVersion, request.body.action)
+  })
+  app.patch('/api/admin/products/:id/inventory', { schema: { params: { type: 'object', required: ['id'], properties: { id: positiveInteger } }, body: { type: 'object', additionalProperties: false, required: ['expectedVersion', 'trackingMode', 'availableQuantity'], properties: { expectedVersion: positiveInteger, trackingMode: { type: 'string', enum: ['tracked', 'untracked'] }, availableQuantity: { anyOf: [{ type: 'integer', minimum: 0, maximum: 2147483647 }, { type: 'null' }] } } } } }, async (request) => {
+    const { actorId } = await adminWrite(request)
+    return adminCatalogService.inventory(actorId, request.params.id, request.body.expectedVersion, request.body.trackingMode, request.body.availableQuantity)
+  })
+
   app.setNotFoundHandler(async (_request, reply) => {
     return reply.code(404).send({
       error: { code: 'ROUTE_NOT_FOUND', kind: 'business', message: 'Rota não encontrada.' },
@@ -72,7 +101,9 @@ export async function buildApp(options) {
   })
 
   app.setErrorHandler(async (error, request, reply) => {
-    const normalized = error instanceof ApiError
+    const normalized = error?.validation
+      ? new ApiError('INVALID_REQUEST', 'business', 400, 'A solicitaÃƒÂ§ÃƒÂ£o ÃƒÂ© invÃƒÂ¡lida.')
+      : error instanceof ApiError
       ? error
       : new ApiError('INTERNAL_API_ERROR', 'unexpected', 500, 'Não foi possível concluir a solicitação.')
     request.log.error({

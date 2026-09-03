@@ -79,6 +79,27 @@ API checks:
 
 Stop the API with Ctrl+C, then preserve or remove the local database using the `down` or guarded `reset` commands above.
 
+## LOCAL-4 experimental admin catalog
+
+With `VITE_BACKEND_DRIVER=http`, categories, products, product lifecycle, and inventory use `HttpAdminCatalogRepository` and these authenticated routes:
+
+- `GET /api/admin/catalog`
+- `POST /api/admin/categories`
+- `POST /api/admin/products`
+- `PATCH /api/admin/products/:id`
+- `POST /api/admin/products/:id/lifecycle`
+- `PATCH /api/admin/products/:id/inventory`
+
+Every route derives the actor from the LOCAL-3 server-side session. Mutations require exact Origin and the session-bound CSRF header. Node validates HTTP shape but PostgreSQL remains authoritative for cents, SKU, version, lifecycle, inventory, constraints, and audit. Mutations are never retried automatically after transport uncertainty.
+
+The runtime role has EXECUTE only on the `api.local4_admin_*` entry points and no CRUD on catalog or audit tables. Administrative reads are aggregated without N+1 queries. Successful controller mutations retain the existing explicit reload confirmation behavior, which also refreshes the public catalog on its normal reload lifecycle; LOCAL-4 adds no Realtime.
+
+Run the separate SQL gate with:
+
+    .\backend\scripts\localdb.ps1 admin-catalog-test
+
+The full local integration test bootstraps an artificial identity, logs in, performs the administrative use cases, verifies the audit actor, and cleans up its fixtures. HTTP orders and admin orders are deliberately rejected as not implemented instead of falling back to Supabase; they remain assigned to LOCAL-5 and LOCAL-6. Image upload/storage is also outside LOCAL-4: existing textual image references are preserved.
+
 ## LOCAL-3 experimental admin auth
 
 In explicit `VITE_BACKEND_DRIVER=http` mode, the frontend selects `HttpAuthRepository`; Supabase Auth remains unchanged and is selected in `supabase` mode. There is no fallback between providers. LOCAL-3 proves only identity/session/guards, not an HTTP administrative data backend.
