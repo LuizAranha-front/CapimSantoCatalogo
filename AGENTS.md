@@ -38,13 +38,13 @@ A arquitetura contempla capacidades já implementadas e direções futuras:
    - diário.
 10. Métricas e relatórios administrativos.
 11. Curva de saída/desempenho de produtos.
-12. Histórico de pedidos.
+12. Pedidos persistidos, acompanhamento operacional e histórico administrativo.
 13. Possível controle de estoque.
 14. Autenticação de clientes.
 15. Cadastro/login e área do cliente.
 16. Backend/API e banco de dados.
 17. Evolução para e-commerce.
-18. Possível pagamento online.
+18. Pagamento online somente no futuro projeto separado CapimSantoLojaOnline.
 19. Manutenção da opção de compra sem cadastro ("continuar como visitante").
 
 Não implementar essas funcionalidades antecipadamente apenas porque estão listadas aqui. Elas são direções arquiteturais futuras.
@@ -58,8 +58,28 @@ Atualmente:
 - o painel administrativo usa autenticação Supabase e RPCs administrativos;
 - o carrinho é persistido em localStorage;
 - WhatsApp continua sendo o mecanismo de finalização;
-- autenticação de clientes, pedidos persistidos e pagamento online ainda não existem;
+- pedidos são persistidos no backend e operados exclusivamente pelas RPCs públicas e administrativas autorizadas;
+- pagamento online não pertence ao escopo final do Catálogo;
 - MFA administrativo não faz parte da arquitetura atual.
+
+# Pedidos e checkout
+
+- `private.orders` e `private.order_items` permanecem privadas e inacessíveis diretamente pelo browser;
+- o público cria pedidos somente por `api.create_order`, com preço e inventory sob autoridade do servidor;
+- o checkout usa idempotência e preserva a tentativa após timeout de transporte para retry explícito seguro;
+- o admin lê e altera pedidos somente por RPCs autenticadas;
+- o lifecycle administrativo é versionado, concurrency-safe e recupera por leitura estados remotos incertos após falhas de transporte;
+- a visão operacional administrativa usa as consultas `active`/`history`, filtros de data e polling controlado por meio do repository/RPC;
+- autenticação de clientes continua não implementada; o checkout atual permanece guest.
+
+# Escopo de pagamento e futura Loja Online
+
+- pagamento online, providers, webhooks, refunds e reconciliation são STORE-ONLY;
+- não implementar pagamento no Capim Santo Catálogo sem nova decisão explícita;
+- CapimSantoCatalogo deve permanecer o produto estável e independente;
+- CapimSantoLojaOnline será um produto futuro derivado da release estável `v1.0.0`, com repositório, backend e deploy próprios;
+- não usar o ambiente PROD do Catálogo para desenvolver a Loja Online;
+- não copiar indiscriminadamente PII real do Catálogo para a Loja Online.
 
 # Backend e fronteiras de acesso
 
@@ -133,6 +153,10 @@ A arquitetura futura deve permitir:
 Eles permanecem como referência/fixtures locais e como entrada de `validate:catalog`. Essa validação verifica os dados locais, não o conteúdo do ambiente Cloud.
 
 # Regras de trabalho
+
+`docs/CATALOG_BETA_ROADMAP.md` é a autoridade oficial para roadmap, escopo de produto, Beta, release readiness, ciclos de uso real, feature freeze, `v1.0.0` e futura separação da Loja Online. Este `AGENTS.md` continua sendo a autoridade para arquitetura e execução. Se houver conflito entre os dois documentos, interromper o trabalho e reportar a contradição antes de implementar.
+
+Uma feature descoberta durante uso real no Beta não é considerada finalizada apenas por ter sido implementada. Ela exige uma rodada posterior de uso real antes de integrar o feature freeze da `v1.0.0`.
 
 Antes de alterações relevantes:
 
