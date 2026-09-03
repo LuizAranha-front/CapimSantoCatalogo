@@ -296,11 +296,21 @@ Runtime smoke: PASS
 
 Status:
 
-- [ ] **BETA 0 — RELEASE READINESS**
+- [x] **BETA 0 — RELEASE READINESS**
 
 Objetivo: auditar o projeto antes de qualquer uso real. Não significa ainda abrir o sistema para clientes reais.
 
+Resultado da auditoria:
+
+```text
+D. MULTIPLE — BLOCKERS FOUND + INFRA DECISION REQUIRED
+```
+
+O core funcional está **READY CORE**, mas o Beta público permanece **BLOQUEADO** até os gates de preparação correspondentes passarem.
+
 ## 7.1 Gates do Beta 0
+
+Os itens abaixo permanecem como gates de readiness/remediação. O encerramento da auditoria Beta 0 não implica que estes gates tenham passado.
 
 - [ ] auditoria de Git;
 - [ ] auditoria de env;
@@ -353,6 +363,85 @@ Exemplo conhecido:
 ```text
 Pagamento online = STORE-ONLY
 ```
+
+## 7.3 Beta 0 — Findings
+
+### BLOCKER
+
+- abuso público de `api.create_order`: a idempotência evita duplicação da mesma tentativa, mas não impede spam com chaves diferentes;
+- primeiro administrador PROD ainda sem runbook seguro e reproduzível;
+- checkout coleta nome, telefone, endereço e notas sem processo/aviso de privacidade validado; requer validação externa;
+- infraestrutura PROD ainda não decidida.
+
+### MUST BEFORE BETA
+
+- comprovar reprodução limpa do banco;
+- corrigir a configuração de seed: `supabase/config.toml` habilita `./seed.sql`, mas o arquivo não existe;
+- definir hosting, domínio, HTTPS e SPA fallback;
+- configurar security headers;
+- validar WhatsApp PROD;
+- finalizar identidade HTML e conteúdo comercial sem inventar dados;
+- documentar deploy, rollback, backup e recovery;
+- executar smoke público, administrativo e mobile.
+
+### SHOULD DURING BETA
+
+- recuperação da tela de sucesso após F5;
+- monitoring adicional;
+- cobertura E2E;
+- auditoria ampliada de acessibilidade;
+- limpeza de dead code e assets.
+
+### CAN WAIT FOR V1
+
+- acabamento visual não crítico;
+- otimização de chunks;
+- remoção de assets antigos React/Vite;
+- revisão dos helpers legados de backup/download;
+- social metadata avançada.
+
+### STORE-ONLY
+
+- pagamento online;
+- providers financeiros;
+- webhooks de pagamento;
+- refunds;
+- reconciliation;
+- lifecycle financeiro.
+
+## 7.4 Decisões de infraestrutura pendentes
+
+- [D] hosting provider;
+- [D] public domain;
+- [D] projeto Supabase PROD;
+- [D] região PROD;
+- [D] Auth Site URL;
+- [D] redirect URLs;
+- [D] método de deployment dos security headers.
+
+## 7.5 Requisitos de identidade e conteúdo antes do Beta
+
+- [ ] `lang="pt-BR"`;
+- [ ] título final;
+- [ ] favicon;
+- [ ] meta description;
+- [ ] nome comercial validado;
+- [ ] WhatsApp validado;
+- [ ] textos finais;
+- [ ] imagens e conteúdo comercial aprovados.
+
+## 7.6 Plano preliminar de fases
+
+1. `4B.3J.12-B1A` — Public Order Abuse Mitigation Design;
+2. `4B.3J.12-B1B` — Implement Approved Abuse Protection;
+3. `4B.3J.12-B2` — Database Reproduction + Admin Bootstrap;
+4. `4B.3J.12-B3` — Release Identity + Public Configuration;
+5. `4B.3J.12-B4` — Hosting / Domain / Operations Decisions;
+6. `4B.3J.12-C` — Create Catalog PROD;
+7. `4B.3J.12-D` — Production Technical Smoke;
+8. `Beta 3.1` — First Real Use Cycle.
+
+`4B.3J.12-B1A` é exclusivamente design e decisão. Nenhuma mitigação deve ser implementada antes de aprovação explícita.
 
 ---
 
@@ -925,7 +1014,7 @@ Não criar dependência de deploy entre os dois produtos.
 
 # 25. Política de segurança antes de Beta
 
-Ainda requer auditoria formal no Beta 0.
+A auditoria formal Beta 0 foi concluída. Os itens abaixo permanecem pendentes de decisão, implementação ou validação antes do Beta público.
 
 Itens conhecidos para classificar:
 
@@ -1036,7 +1125,7 @@ Não criar tag antes dos gates correspondentes.
 
 | Versão | Tipo | Data | Objetivo | Resultado | Nova rodada necessária? |
 |---|---|---|---|---|---|
-| — | Beta 0 | — | Release readiness | PENDENTE | — |
+| — | Beta 0 | 2026-09-03 | Release readiness | AUDITORIA CONCLUÍDA — BETA PÚBLICO BLOQUEADO | — |
 | — | Beta 1 | — | Infraestrutura PROD | PENDENTE | — |
 | — | Beta 2 | — | Smoke técnico | PENDENTE | — |
 | — | Beta 3.1 | — | Primeiro uso real | PENDENTE | SIM |
@@ -1091,6 +1180,12 @@ A Loja Online será criada futuramente a partir da versão estável do Catálogo
 
 Beta 3 possui no mínimo duas rodadas de uso real. Uma feature nova descoberta e implementada durante Beta precisa passar por uma rodada posterior antes de integrar o feature freeze da `v1.0.0`.
 
+## DEC-004 — Public Beta requires production readiness gates
+
+**Status:** APROVADA
+
+O core funcional não é suficiente para autorizar exposição pública. Antes do primeiro Beta público devem passar os gates de abuse protection, privacy validation, clean reproduction, admin bootstrap, infraestrutura PROD, configuração de deployment/security e production smoke.
+
 ---
 
 # 32. Próxima fase autorizada
@@ -1100,18 +1195,19 @@ Estado atual:
 ```text
 4B.3J.10 COMPLETE
 4B.3J.11 COMPLETE
+4B.3J.12-A COMPLETE
 
 Próxima:
-4B.3J.12-A — CATALOG BETA RELEASE READINESS PREFLIGHT
+4B.3J.12-B1A — PUBLIC ORDER ABUSE MITIGATION DESIGN
 ```
 
 Status:
 
-- [ ] **4B.3J.12-A — PREFLIGHT**
+- [ ] **4B.3J.12-B1A — PUBLIC ORDER ABUSE MITIGATION DESIGN**
 
-Objetivo: auditar, classificar e criar plano executável para Beta 0.
+Objetivo: avaliar alternativas e produzir uma decisão aprovada para mitigar abuso de `api.create_order` antes do Beta público.
 
-NÃO implementar durante o preflight.
+NÃO implementar mitigação durante esta fase de design.
 
 ---
 
@@ -1140,7 +1236,7 @@ Ao final de uma fase, Codex deve:
 
 O Capim Santo Catálogo somente poderá ser considerado final quando:
 
-- [ ] Beta 0 concluído;
+- [x] Beta 0 concluído;
 - [ ] Beta 1 concluído;
 - [ ] Beta 2 concluído;
 - [ ] Beta 3.1 concluído;
@@ -1160,6 +1256,19 @@ O Capim Santo Catálogo somente poderá ser considerado final quando:
 ---
 
 # 35. Histórico de atualização
+
+## 2026-09-03 — 4B.3J.12-A concluída
+
+Registrado:
+
+- preflight de release readiness concluído;
+- classificação `D. MULTIPLE — BLOCKERS FOUND + INFRA DECISION REQUIRED`;
+- core funcional classificado como READY CORE;
+- Beta público mantido BLOQUEADO;
+- blockers de abuso público, bootstrap PROD, privacidade/PII e decisões de infraestrutura registrados;
+- gaps MUST/SHOULD/CAN WAIT/STORE-ONLY classificados;
+- baseline preservado em SQL `610/610`, JavaScript `397/397`, build PASS, lint PASS e Runtime Admin Orders PASS;
+- próxima fase autorizada definida como `4B.3J.12-B1A`.
 
 ## 2026-09-02 — Documento inicial
 
@@ -1186,7 +1295,7 @@ Core catalog/order/admin:
 ████████████████████  COMPLETE
 
 Beta readiness:
-░░░░░░░░░░░░░░░░░░░░  PENDING
+████████████████████  AUDIT COMPLETE — PUBLIC BETA BLOCKED
 
 Production/Beta environment:
 ░░░░░░░░░░░░░░░░░░░░  PENDING
@@ -1204,4 +1313,4 @@ Future Online Store:
 STORE-ONLY / AFTER CATALOG v1.0.0
 ```
 
-**Próximo passo:** `4B.3J.12-A — CATALOG BETA RELEASE READINESS PREFLIGHT`.
+**Próximo passo:** `4B.3J.12-B1A — PUBLIC ORDER ABUSE MITIGATION DESIGN`.
