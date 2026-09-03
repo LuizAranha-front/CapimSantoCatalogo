@@ -1,4 +1,5 @@
 import { getSupabaseConfig, SupabaseConfigError } from '../config/supabaseConfig.js'
+import { getBackendConfig, BackendConfigError } from '../config/backendConfig.js'
 
 export function createLazyRepositoryLoader(loadRepository) {
   let repositoryPromise = null
@@ -42,6 +43,14 @@ async function loadSupabaseAuthRepository(env) {
 
 export function createAuthComposition(env = import.meta.env) {
   try {
+    const backend = getBackendConfig(env)
+    if (backend.driver === 'http') {
+      const repositoryLoader = createLazyRepositoryLoader(async () => {
+        const { HttpAuthRepository } = await import('../repositories/httpAuthRepository.js')
+        return new HttpAuthRepository({ apiBaseUrl: backend.apiBaseUrl })
+      })
+      return { repository: null, repositoryLoader, authAvailable: true, configError: null }
+    }
     getSupabaseConfig(env)
     const repositoryLoader = createLazyRepositoryLoader(() =>
       loadSupabaseAuthRepository(env),
@@ -54,7 +63,7 @@ export function createAuthComposition(env = import.meta.env) {
       configError: null,
     }
   } catch (error) {
-    if (!(error instanceof SupabaseConfigError)) throw error
+    if (!(error instanceof SupabaseConfigError) && !(error instanceof BackendConfigError)) throw error
 
     return {
       repository: null,

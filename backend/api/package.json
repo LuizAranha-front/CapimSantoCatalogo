@@ -9,10 +9,12 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
     "test": "node --test test/unit/*.test.js",
-    "test:integration": "node --test test/integration/*.test.js"
+    "test:integration": "node --test test/integration/*.test.js",
+    "admin:bootstrap": "node --env-file-if-exists=.env scripts/adminCredentials.js"
   },
   "dependencies": {
     "@fastify/cors": "11.3.0",
+    "argon2": "0.44.0",
     "fastify": "5.12.1",
     "pg": "8.23.0"
   }

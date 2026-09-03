@@ -32,6 +32,16 @@ async function appWith({ db = database(), repository } = {}) {
   return { app, db }
 }
 
+async function authApp(authService) {
+  return buildApp({
+    config,
+    database: database(),
+    catalogRepository: { loadCatalog: async () => ({ categories: [], products: [] }) },
+    authService,
+    logger: false,
+  })
+}
+
 test('GET /health reports process liveness without querying DB', async () => {
   let calls = 0
   const { app } = await appWith({ db: database(async () => { calls += 1 }) })
@@ -120,6 +130,39 @@ test('CORS allows only configured origin', async () => {
   await app.close()
 })
 
+test('admin session routes delegate login, recovery and logout without exposing tokens', async () => {
+  const calls = []
+  const authService = {
+    login: async (_request, reply) => { calls.push('login'); reply.header('Set-Cookie', 'session=opaque; HttpOnly'); return { authenticated: true } },
+    recover: async () => { calls.push('recover'); return { authenticated: true } },
+    logout: async () => { calls.push('logout'); return { authenticated: false } },
+  }
+  const app = await authApp(authService)
+  const login = await app.inject({ method: 'POST', url: '/api/admin/session', headers: { origin: config.appOrigin }, payload: { email: 'a@b.c', password: 'secret' } })
+  const recovery = await app.inject({ method: 'GET', url: '/api/admin/session' })
+  const logout = await app.inject({ method: 'DELETE', url: '/api/admin/session', headers: { origin: config.appOrigin } })
+  assert.deepEqual(calls, ['login', 'recover', 'logout'])
+  assert.equal(login.headers['set-cookie'].includes('HttpOnly'), true)
+  assert.doesNotMatch(login.body, /opaque|sessionToken/)
+  assert.equal(recovery.statusCode, 200)
+  assert.equal(logout.statusCode, 200)
+  await app.close()
+})
+
+test('credentialed CORS preflight explicitly permits auth writes', async () => {
+  const app = await authApp({ login() {}, recover() {}, logout() {} })
+  const response = await app.inject({
+    method: 'OPTIONS', url: '/api/admin/session',
+    headers: { origin: config.appOrigin, 'access-control-request-method': 'DELETE', 'access-control-request-headers': 'x-csrf-token' },
+  })
+  assert.equal(response.statusCode, 204)
+  assert.equal(response.headers['access-control-allow-origin'], config.appOrigin)
+  assert.equal(response.headers['access-control-allow-credentials'], 'true')
+  assert.match(response.headers['access-control-allow-methods'], /POST/)
+  assert.match(response.headers['access-control-allow-methods'], /DELETE/)
+  await app.close()
+})
+
 test('unknown routes use a stable safe envelope and close ends pool', async () => {
   const db = database()
   const { app } = await appWith({ db })
@@ -129,4 +172,3 @@ test('unknown routes use a stable safe envelope and close ends pool', async () =
   await app.close()
   assert.equal(db.ended, 1)
 })
-

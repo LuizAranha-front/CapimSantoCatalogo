@@ -22,3 +22,8 @@ test('config rejects missing DB URL and origin with path', () => {
   assert.throws(() => loadApiConfig({ ...valid, APP_ORIGIN: 'http://localhost:5173/path' }), ApiConfigError)
 })
 
+test('config rejects unsafe production origin and inconsistent session lifetime', () => {
+  assert.throws(() => loadApiConfig({ ...valid, NODE_ENV: 'production' }), /HTTPS/)
+  assert.throws(() => loadApiConfig({ ...valid, SESSION_IDLE_SECONDS: '301', SESSION_ABSOLUTE_SECONDS: '300' }), /cannot exceed/)
+  assert.equal(loadApiConfig({ ...valid, NODE_ENV: 'production', APP_ORIGIN: 'https://catalog.example' }).nodeEnv, 'production')
+})

@@ -8,3 +8,4 @@
 \ir migrations/060_local1_domain_verification.sql
 \ir migrations/090_privileges.sql
 \ir migrations/095_local_api_login.sql
+\ir migrations/100_local_admin_auth.sql

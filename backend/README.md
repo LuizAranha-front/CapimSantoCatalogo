@@ -1,15 +1,15 @@
-# Experimental vanilla PostgreSQL and read-only HTTP backend
+# Experimental vanilla PostgreSQL and HTTP backend
 
-This directory contains the isolated LOCAL-1 PostgreSQL and LOCAL-2 read-only HTTP experiments. Supabase remains the official backend; these commands do not connect to the Supabase DEV project.
+This directory contains the isolated LOCAL-1/2 backend and LOCAL-3 admin-auth experiments. Supabase remains the official backend; these commands do not connect to the Supabase DEV project.
 
 ## Scope
 
 - Official PostgreSQL 17 image only.
-- No PostgREST, GoTrue, Realtime, Storage, Edge Functions, sessions, or Turnstile.
+- No PostgREST, GoTrue, Realtime, Storage, Edge Functions, or Turnstile.
 - Domain tables remain in the private schema.
 - catalog_runtime_api has no table CRUD and receives only explicit SQL entry-point execution.
-- LOCAL-2 adds only a Fastify `GET /api/catalog`, plus liveness and readiness endpoints. It does not add auth, admin, checkout, or orders over HTTP.
-- Admin identity is deferred to LOCAL-3. Functions prefixed private.local1_ verify domain portability only and are not granted to the runtime role.
+- LOCAL-2 adds the read-only catalog. LOCAL-3 adds only local admin identity, session, and auth guards; it does not port admin products, inventory, orders, or checkout to HTTP.
+- Functions prefixed private.local1_ verify domain portability only and are not granted to the runtime role.
 
 ## Run
 
@@ -20,6 +20,7 @@ PowerShell commands:
     .\backend\scripts\localdb.ps1 up
     .\backend\scripts\localdb.ps1 migrate
     .\backend\scripts\localdb.ps1 test
+    .\backend\scripts\localdb.ps1 auth-test
     .\backend\scripts\concurrency.ps1
     .\backend\scripts\localdb.ps1 dump-restore
 
@@ -28,6 +29,7 @@ POSIX commands:
     ./backend/scripts/localdb.sh up
     ./backend/scripts/localdb.sh migrate
     ./backend/scripts/localdb.sh test
+    ./backend/scripts/localdb.sh auth-test
     ./backend/scripts/localdb.sh dump-restore
 
 The migration runner is ordered plain psql; every migration records its Supabase provenance. Historical migrations remain unchanged.
@@ -76,3 +78,25 @@ API checks:
 `GET /health` reports process liveness without querying PostgreSQL. `GET /ready` performs a cheap database check and returns not-ready if PostgreSQL is unavailable; the process starts without an aggressive reconnect loop. `SIGINT` and `SIGTERM` stop Fastify and close the single PostgreSQL pool.
 
 Stop the API with Ctrl+C, then preserve or remove the local database using the `down` or guarded `reset` commands above.
+
+## LOCAL-3 experimental admin auth
+
+In explicit `VITE_BACKEND_DRIVER=http` mode, the frontend selects `HttpAuthRepository`; Supabase Auth remains unchanged and is selected in `supabase` mode. There is no fallback between providers. LOCAL-3 proves only identity/session/guards, not an HTTP administrative data backend.
+
+The API exposes `POST`, `GET`, and `DELETE /api/admin/session`. Login accepts only email/password, returns no session token, and sets an opaque session cookie. The runtime database login can execute narrow `api.local_admin_*` functions but has no table CRUD. PostgreSQL stores only SHA-256 token/CSRF digests; passwords use Argon2id with OWASP's 19 MiB, time cost 2, parallelism 1 baseline. Local measurement is printed by the offline command without printing the password or hash.
+
+Initial experimental defaults are an 8-hour absolute lifetime and 30-minute idle lifetime. They are configurable with `SESSION_ABSOLUTE_SECONDS` and `SESSION_IDLE_SECONDS`; idle cannot exceed absolute. Login limiting combines a global bucket (50 attempts) and an email-derived opaque bucket (5 attempts) per 15-minute window. `APP_ORIGIN` is exact, credentialed CORS never uses a wildcard, and administrative writes require matching Origin plus a session-bound CSRF header where a session exists.
+
+Local HTTP uses `capim_admin_session` with `HttpOnly`, `SameSite=Strict`, and `Path=/`; Secure is intentionally omitted so `127.0.0.1` HTTP works. Production configuration requires HTTPS and uses `__Host-capim_admin_session` with Secure, HttpOnly, Path=/, SameSite=Strict, and no Domain. The readable CSRF cookie is not an authentication credential. Neither token is stored in localStorage/sessionStorage.
+
+Create the first admin through the offline owner connection only (never configure `BOOTSTRAP_DATABASE_URL` as the API's runtime URL):
+
+    cd backend/api
+    $env:BOOTSTRAP_DATABASE_URL='postgresql://postgres:<local-owner-password>@127.0.0.1:55432/capim_santo_local'
+    npm.cmd run admin:bootstrap -- --email admin@example.test
+
+The command prompts for a password without echoing it and refuses to overwrite an existing identity. Explicit password rotation also revokes every session:
+
+    npm.cmd run admin:bootstrap -- --email admin@example.test --rotate
+
+There is no email password reset in HTTP mode. Use the offline rotation command. Disabling an identity takes effect on the next session resolution because active status is revalidated against PostgreSQL. Logout revokes the current session and expires both cookies; expired/revoked session cleanup is available to the database owner through `api.local_admin_expired_sessions_cleanup()` and is not granted to the runtime role.

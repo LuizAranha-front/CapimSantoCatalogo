@@ -3,11 +3,13 @@ import cors from '@fastify/cors'
 import { createCatalogRepository } from './catalogRepository.js'
 import { createDatabase } from './database.js'
 import { ApiError, errorEnvelope } from './errors.js'
+import { createAuthService } from './authService.js'
 
 export async function buildApp(options) {
   const config = options.config
   const database = options.database ?? createDatabase(config)
   const catalogRepository = options.catalogRepository ?? createCatalogRepository(database)
+  const authService = options.authService ?? createAuthService({ database, config })
   const app = Fastify({
     logger: options.logger ?? {
       level: config.nodeEnv === 'production' ? 'info' : 'debug',
@@ -24,9 +26,9 @@ export async function buildApp(options) {
     origin(origin, callback) {
       callback(null, origin === undefined || origin === config.appOrigin)
     },
-    methods: ['GET', 'HEAD', 'OPTIONS'],
-    allowedHeaders: ['Accept', 'Content-Type'],
-    credentials: false,
+    methods: ['GET', 'HEAD', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Accept', 'Content-Type', 'X-CSRF-Token'],
+    credentials: true,
     strictPreflight: true,
   })
 
@@ -58,6 +60,10 @@ export async function buildApp(options) {
   })
 
   app.get('/api/catalog', async () => catalogRepository.loadCatalog())
+
+  app.post('/api/admin/session', async (request, reply) => authService.login(request, reply))
+  app.get('/api/admin/session', async (request) => authService.recover(request))
+  app.delete('/api/admin/session', async (request, reply) => authService.logout(request, reply))
 
   app.setNotFoundHandler(async (_request, reply) => {
     return reply.code(404).send({

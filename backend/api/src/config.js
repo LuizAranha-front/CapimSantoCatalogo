@@ -24,6 +24,14 @@ function positiveInteger(env, name, fallback) {
   return number
 }
 
+function boundedInteger(env, name, fallback, minimum, maximum) {
+  const value = positiveInteger(env, name, fallback)
+  if (value < minimum || value > maximum) {
+    throw new ApiConfigError(`INVALID_${name}`, `${name} is outside the allowed range.`)
+  }
+  return value
+}
+
 function httpOrigin(value) {
   let url
   try { url = new URL(value) } catch { throw new ApiConfigError('INVALID_APP_ORIGIN', 'APP_ORIGIN is invalid.') }
@@ -43,7 +51,7 @@ function databaseUrl(value) {
 }
 
 export function loadApiConfig(env = process.env) {
-  return Object.freeze({
+  const config = {
     databaseUrl: databaseUrl(required(env, 'DATABASE_URL')),
     host: required(env, 'API_HOST'),
     port: positiveInteger(env, 'API_PORT', 3100),
@@ -51,6 +59,17 @@ export function loadApiConfig(env = process.env) {
     nodeEnv: env.NODE_ENV === 'production' ? 'production' : 'development',
     dbConnectionTimeoutMs: positiveInteger(env, 'DB_CONNECTION_TIMEOUT_MS', 2000),
     dbStatementTimeoutMs: positiveInteger(env, 'DB_STATEMENT_TIMEOUT_MS', 3000),
-  })
+    sessionAbsoluteSeconds: boundedInteger(env, 'SESSION_ABSOLUTE_SECONDS', 28_800, 300, 604_800),
+    sessionIdleSeconds: boundedInteger(env, 'SESSION_IDLE_SECONDS', 1_800, 60, 86_400),
+    loginLimitPerEmail: boundedInteger(env, 'LOGIN_LIMIT_PER_EMAIL', 5, 1, 100),
+    loginLimitGlobal: boundedInteger(env, 'LOGIN_LIMIT_GLOBAL', 50, 1, 10_000),
+    loginWindowSeconds: boundedInteger(env, 'LOGIN_WINDOW_SECONDS', 900, 10, 86_400),
+  }
+  if (config.sessionIdleSeconds > config.sessionAbsoluteSeconds) {
+    throw new ApiConfigError('INVALID_SESSION_LIFETIME', 'SESSION_IDLE_SECONDS cannot exceed SESSION_ABSOLUTE_SECONDS.')
+  }
+  if (config.nodeEnv === 'production' && !config.appOrigin.startsWith('https://')) {
+    throw new ApiConfigError('INSECURE_APP_ORIGIN', 'Production APP_ORIGIN must use HTTPS.')
+  }
+  return Object.freeze(config)
 }
-
