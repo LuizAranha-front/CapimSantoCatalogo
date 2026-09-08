@@ -23,6 +23,7 @@ PowerShell commands:
     .\backend\scripts\localdb.ps1 auth-test
     .\backend\scripts\concurrency.ps1
     .\backend\scripts\localdb.ps1 public-order-test
+    .\backend\scripts\localdb.ps1 admin-orders-test
     .\backend\scripts\localdb.ps1 dump-restore
 
 POSIX commands:
@@ -32,6 +33,7 @@ POSIX commands:
     ./backend/scripts/localdb.sh test
     ./backend/scripts/localdb.sh auth-test
     ./backend/scripts/localdb.sh public-order-test
+    ./backend/scripts/localdb.sh admin-orders-test
     ./backend/scripts/localdb.sh dump-restore
 
 The migration runner is ordered plain psql; every migration records its Supabase provenance. Historical migrations remain unchanged.
@@ -115,6 +117,16 @@ The API obtains canonical Brazilian phone digits from PostgreSQL and derives an 
 Initial local values are 50 global attempts and 5 attempts per canonical phone in a 900-second window. These are **INITIAL LOCAL VALUE â€” MUST BE VALIDATED BEFORE BETA PROD**, configured by `ORDER_LIMIT_GLOBAL`, `ORDER_LIMIT_PER_PHONE`, and `ORDER_LIMIT_WINDOW_SECONDS`. An owner-only cleanup entry point removes expired buckets; LOCAL-5 adds no scheduler.
 
 Automated API tests inject the challenge verifier and require no Internet. Run `localdb.ps1 public-order-test`, `backend/scripts/concurrency.ps1`, and API integration with the usual runtime/test database URLs. For browser smoke, start HTTP mode with the official test site key and confirm Network uses `127.0.0.1:3100/api/orders`, never a Supabase `create_order` RPC. Challenge, rate-limit, and API failures preserve form/cart; retry uses a fresh token with the same idempotency key.
+
+## LOCAL-6 experimental admin orders HTTP
+
+With `VITE_BACKEND_DRIVER=http`, Admin Orders uses `HttpAdminOrderRepository` and the authenticated routes `GET /api/admin/orders`, `GET /api/admin/orders/:id`, and `POST /api/admin/orders/:id/lifecycle`. The list preserves the existing active/history, status, Fortaleza civil-date, limit, and offset contract. Active polling remains read-only at 15 seconds, pauses while hidden, and avoids overlapping requests.
+
+Every request requires a valid LOCAL-3 session and rechecks the active admin server-side. Lifecycle writes additionally require exact Origin and the session CSRF token. The browser never supplies the actor; Fastify derives it from the session and passes it to narrow PostgreSQL entry points. The runtime role retains no CRUD privileges on orders, items, inventory, or audit tables, and order PII is available only through authenticated detail/list entry points.
+
+Lifecycle remains PostgreSQL-authoritative and versioned. HTTP transport failures are never retried automatically: the existing detail controller marks the outcome uncertain and performs a read-only detail recovery to reconcile the committed remote status/version. Supabase mode continues using `SupabaseAdminOrderRepository` with no fallback or mixed backend.
+
+Run the isolated SQL proof with `localdb.ps1 admin-orders-test` and the API integration with the usual `TEST_DATABASE_URL` and runtime `DATABASE_URL`. For browser smoke, use only artificial local orders, verify Admin Orders requests target `127.0.0.1:<API_PORT>/api/admin/orders`, confirm polling emits only non-overlapping GET requests every 15 seconds, perform one allowed transition, refresh to confirm persistence, and log out. Response-loss recovery is covered deterministically by the existing controller harness when browser-side interruption is not practical.
 
 ## LOCAL-3 experimental admin auth
 

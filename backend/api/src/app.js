@@ -7,6 +7,7 @@ import { createAuthService } from './authService.js'
 import { createAdminCatalogService } from './adminCatalogService.js'
 import { createTurnstileVerifier } from './turnstileVerifier.js'
 import { createPublicOrderService } from './publicOrderService.js'
+import { createAdminOrderService } from './adminOrderService.js'
 
 export async function buildApp(options) {
   const config = options.config
@@ -16,6 +17,7 @@ export async function buildApp(options) {
   const adminCatalogService = options.adminCatalogService ?? createAdminCatalogService(database)
   const turnstileVerifier = options.turnstileVerifier ?? createTurnstileVerifier(config)
   const publicOrderService = options.publicOrderService ?? createPublicOrderService({ database, config, turnstileVerifier })
+  const adminOrderService = options.adminOrderService ?? createAdminOrderService(database)
   const app = Fastify({
     logger: options.logger ?? {
       level: config.nodeEnv === 'production' ? 'info' : 'debug',
@@ -102,6 +104,21 @@ export async function buildApp(options) {
   app.patch('/api/admin/products/:id/inventory', { schema: { params: { type: 'object', required: ['id'], properties: { id: positiveInteger } }, body: { type: 'object', additionalProperties: false, required: ['expectedVersion', 'trackingMode', 'availableQuantity'], properties: { expectedVersion: positiveInteger, trackingMode: { type: 'string', enum: ['tracked', 'untracked'] }, availableQuantity: { anyOf: [{ type: 'integer', minimum: 0, maximum: 2147483647 }, { type: 'null' }] } } } } }, async (request) => {
     const { actorId } = await adminWrite(request)
     return adminCatalogService.inventory(actorId, request.params.id, request.body.expectedVersion, request.body.trackingMode, request.body.availableQuantity)
+  })
+  app.get('/api/admin/orders', { schema: { querystring: { type: 'object', additionalProperties: false, properties: {
+    status: { type: 'string', enum: ['pending','confirmed','cancelled','completed'] }, limit: { type: 'integer', minimum: 1, maximum: 100 }, offset: { type: 'integer', minimum: 0 },
+    view: { type: 'string', enum: ['all','active','history'] }, dateFrom: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, dateTo: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+  } } } }, async (request) => {
+    const { actorId } = await authService.authorize(request)
+    return adminOrderService.list(actorId, { status: request.query.status ?? null, limit: request.query.limit ?? 25, offset: request.query.offset ?? 0, view: request.query.view ?? 'active', dateFrom: request.query.dateFrom ?? null, dateTo: request.query.dateTo ?? null })
+  })
+  app.get('/api/admin/orders/:id', { schema: { params: { type: 'object', required: ['id'], properties: { id: positiveInteger } } } }, async (request) => {
+    const { actorId } = await authService.authorize(request)
+    return adminOrderService.detail(actorId, request.params.id)
+  })
+  app.post('/api/admin/orders/:id/lifecycle', { schema: { params: { type: 'object', required: ['id'], properties: { id: positiveInteger } }, body: { type: 'object', additionalProperties: false, required: ['expectedVersion','action'], properties: { expectedVersion: positiveInteger, action: { type: 'string', enum: ['confirm','cancel','complete'] } } } } }, async (request) => {
+    const { actorId } = await adminWrite(request)
+    return adminOrderService.transition(actorId, request.params.id, request.body.expectedVersion, request.body.action)
   })
 
   app.setNotFoundHandler(async (_request, reply) => {

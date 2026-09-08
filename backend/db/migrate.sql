@@ -11,3 +11,4 @@
 \ir migrations/100_local_admin_auth.sql
 \ir migrations/110_local_admin_catalog.sql
 \ir migrations/120_local_public_order_protection.sql
+\ir migrations/130_local_admin_orders.sql

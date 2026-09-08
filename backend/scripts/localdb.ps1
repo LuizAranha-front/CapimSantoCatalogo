@@ -40,6 +40,10 @@ switch ($args[0]) {
     Wait-Postgres
     Invoke-Compose @('exec','-T','postgres','sh','-c','psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/tests/005_local_public_order_protection.sql')
   }
+  'admin-orders-test' {
+    Wait-Postgres
+    Invoke-Compose @('exec','-T','postgres','sh','-c','psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/tests/006_local_admin_orders.sql')
+  }
   'dump-restore' {
     Wait-Postgres
     Invoke-Compose @('exec','-T','postgres','sh','-c','set -eu; test "$POSTGRES_DB" = capim_santo_local; rm -f /tmp/local1.dump; pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/local1.dump; dropdb --if-exists -U "$POSTGRES_USER" capim_santo_restore_check; createdb -U "$POSTGRES_USER" capim_santo_restore_check; pg_restore -U "$POSTGRES_USER" -d capim_santo_restore_check /tmp/local1.dump; psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d capim_santo_restore_check -f /workspace/db/tests/002_restore_check.sql; dropdb -U "$POSTGRES_USER" capim_santo_restore_check; rm -f /tmp/local1.dump')
@@ -52,5 +56,5 @@ switch ($args[0]) {
     Invoke-Compose @('down','--volumes')
   }
   'down' { Invoke-Compose @('down') }
-  default { throw 'Usage: localdb.ps1 up|migrate|test|auth-test|admin-catalog-test|public-order-test|dump-restore|reset|down' }
+  default { throw 'Usage: localdb.ps1 up|migrate|test|auth-test|admin-catalog-test|public-order-test|admin-orders-test|dump-restore|reset|down' }
 }

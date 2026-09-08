@@ -44,5 +44,5 @@ test('admin catalog composition selects HTTP explicitly and Supabase otherwise',
   const source=(await import('node:fs/promises')).readFile
   const text=await source(new URL('../../src/repositories/index.js',import.meta.url),'utf8')
   assert.match(text,/driver === 'http'/); assert.match(text,/createSupabaseAdminCatalogRepository/)
-  assert.match(text,/createHttpOrderRepository/); assert.match(text,/HTTP_ADMIN_ORDERS_NOT_IMPLEMENTED/)
+  assert.match(text,/createHttpOrderRepository/); assert.match(text,/createHttpAdminOrderRepository/)
 })

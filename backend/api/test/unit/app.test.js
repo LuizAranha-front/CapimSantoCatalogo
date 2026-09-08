@@ -178,6 +178,23 @@ test('credentialed CORS preflight explicitly permits auth writes', async () => {
   await app.close()
 })
 
+test('admin order routes require auth and delegate validated list, detail and lifecycle', async () => {
+  const calls = []
+  const authService = { authorize: async (_request, options) => { calls.push(['auth', options?.write === true]); return { actorId: 'actor' } }, login() {}, recover() {}, logout() {} }
+  const adminOrderService = {
+    list: async (...args) => { calls.push(['list', ...args]); return { orders: [], totalCount: 0, counts: { pending: 0, confirmed: 0 } } },
+    detail: async (...args) => { calls.push(['detail', ...args]); return { id: 3 } },
+    transition: async (...args) => { calls.push(['transition', ...args]); return { id: 3, status: 'confirmed' } },
+  }
+  const app = await buildApp({ config, database: database(), catalogRepository: { loadCatalog: async () => ({ categories: [], products: [] }) }, authService, adminOrderService, logger: false })
+  assert.equal((await app.inject('/api/admin/orders?view=active&limit=25&offset=0')).statusCode, 200)
+  assert.equal((await app.inject('/api/admin/orders/3')).statusCode, 200)
+  assert.equal((await app.inject({ method: 'POST', url: '/api/admin/orders/3/lifecycle', headers: { origin: config.appOrigin }, payload: { expectedVersion: 1, action: 'confirm' } })).statusCode, 200)
+  assert.deepEqual(calls.at(-1), ['transition', 'actor', 3, 1, 'confirm'])
+  assert.equal((await app.inject('/api/admin/orders?view=invalid')).statusCode, 400)
+  await app.close()
+})
+
 test('unknown routes use a stable safe envelope and close ends pool', async () => {
   const db = database()
   const { app } = await appWith({ db })

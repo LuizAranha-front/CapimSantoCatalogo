@@ -54,10 +54,14 @@ export function getOrderRepository() {
 }
 
 export function getAdminOrderRepository() {
-  adminOrderRepositoryPromise ??= import('./supabaseAdminOrderRepository.js')
-    .then(async ({ createSupabaseAdminOrderRepository }) => {
-      const { getBackendConfig } = await import('../config/backendConfig.js')
-      if (getBackendConfig().driver === 'http') throw Object.assign(new Error('Admin orders HTTP is not implemented.'), { code: 'HTTP_ADMIN_ORDERS_NOT_IMPLEMENTED' })
+  adminOrderRepositoryPromise ??= import('../config/backendConfig.js')
+    .then(async ({ getBackendConfig }) => {
+      const config = getBackendConfig()
+      if (config.driver === 'http') {
+        const { createHttpAdminOrderRepository } = await import('./httpAdminOrderRepository.js')
+        return createHttpAdminOrderRepository({ apiBaseUrl: config.apiBaseUrl })
+      }
+      const { createSupabaseAdminOrderRepository } = await import('./supabaseAdminOrderRepository.js')
       return createSupabaseAdminOrderRepository()
     })
     .catch((error) => {
