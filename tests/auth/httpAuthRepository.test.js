@@ -27,7 +27,7 @@ test('HTTP auth recovery maps session and offline password flows are explicit', 
 })
 
 test('auth composition selects HTTP explicitly and leaves Supabase default', async () => {
-  const http = createAuthComposition({ VITE_BACKEND_DRIVER: 'http', VITE_API_BASE_URL: 'http://127.0.0.1:3100' })
+  const http = createAuthComposition({ VITE_BACKEND_DRIVER: 'http', VITE_API_BASE_URL: 'http://127.0.0.1:3100', VITE_TURNSTILE_SITE_KEY: 'test-site-key' })
   assert.ok(await http.repositoryLoader.load() instanceof HttpAuthRepository)
   const supabase = createAuthComposition({ VITE_SUPABASE_URL: 'http://127.0.0.1:54321', VITE_SUPABASE_PUBLISHABLE_KEY: 'publishable-test' })
   assert.equal(supabase.authAvailable, true)

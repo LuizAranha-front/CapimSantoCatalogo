@@ -1,6 +1,9 @@
 import { buildOrderMessage } from '../utils/orderMessage.js'
 
 const BUSINESS_ERROR_MESSAGES = {
+  ORDER_CHALLENGE_REQUIRED: 'Valide a solicitaÃ§Ã£o antes de enviar.',
+  ORDER_CHALLENGE_FAILED: 'NÃ£o foi possÃ­vel validar a solicitaÃ§Ã£o. Tente novamente.',
+  ORDER_RATE_LIMITED: 'Recebemos vÃ¡rias solicitaÃ§Ãµes em pouco tempo. Aguarde alguns minutos e tente novamente.',
   INSUFFICIENT_STOCK: 'A disponibilidade mudou. Revise as quantidades no carrinho antes de tentar novamente.',
   PRODUCT_UNAVAILABLE: 'Um dos produtos não está disponível. Revise o carrinho antes de tentar novamente.',
   PRODUCT_NOT_PUBLIC: 'Um dos produtos não está mais disponível no catálogo. Revise o carrinho.',
@@ -38,11 +41,11 @@ export class CheckoutSubmission {
     this.completedOrder = null
   }
 
-  submit(input, { storeOrder, clearCart }) {
+  submit(input, { storeOrder, clearCart, challengeToken }) {
     if (this.completedOrder) return Promise.resolve(this.completedOrder)
     if (this.inFlight) return this.inFlight
 
-    this.inFlight = this.controller.submit(input)
+    this.inFlight = this.controller.submit(input, { challengeToken })
       .then((order) => {
         storeOrder(order)
         clearCart()

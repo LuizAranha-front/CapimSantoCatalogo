@@ -5,6 +5,8 @@ import { createDatabase } from './database.js'
 import { ApiError, errorEnvelope } from './errors.js'
 import { createAuthService } from './authService.js'
 import { createAdminCatalogService } from './adminCatalogService.js'
+import { createTurnstileVerifier } from './turnstileVerifier.js'
+import { createPublicOrderService } from './publicOrderService.js'
 
 export async function buildApp(options) {
   const config = options.config
@@ -12,6 +14,8 @@ export async function buildApp(options) {
   const catalogRepository = options.catalogRepository ?? createCatalogRepository(database)
   const authService = options.authService ?? createAuthService({ database, config })
   const adminCatalogService = options.adminCatalogService ?? createAdminCatalogService(database)
+  const turnstileVerifier = options.turnstileVerifier ?? createTurnstileVerifier(config)
+  const publicOrderService = options.publicOrderService ?? createPublicOrderService({ database, config, turnstileVerifier })
   const app = Fastify({
     logger: options.logger ?? {
       level: config.nodeEnv === 'production' ? 'info' : 'debug',
@@ -62,6 +66,12 @@ export async function buildApp(options) {
   })
 
   app.get('/api/catalog', async () => catalogRepository.loadCatalog())
+
+  app.post('/api/orders', {
+    schema: { body: { type: 'object', additionalProperties: false, required: ['order'], properties: {
+      order: { type: 'object' }, challengeToken: { type: 'string', minLength: 1, maxLength: 2048 },
+    } } },
+  }, async (request) => publicOrderService.create(request.body))
 
   app.post('/api/admin/session', async (request, reply) => authService.login(request, reply))
   app.get('/api/admin/session', async (request) => authService.recover(request))

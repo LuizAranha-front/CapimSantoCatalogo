@@ -87,6 +87,21 @@ test('empty catalog remains a successful real empty catalog', async () => {
   await app.close()
 })
 
+test('POST /api/orders delegates only validated separated order/challenge payload', async () => {
+  const calls = []
+  const app = await buildApp({
+    config, database: database(), catalogRepository: { loadCatalog: async () => ({ categories: [], products: [] }) },
+    publicOrderService: { create: async (input) => { calls.push(input); return { orderCode: 'safe' } } }, logger: false,
+  })
+  const valid = await app.inject({ method: 'POST', url: '/api/orders', headers: { origin: config.appOrigin }, payload: { order: { idempotencyKey: 'x' }, challengeToken: 'token' } })
+  const invalid = await app.inject({ method: 'POST', url: '/api/orders', payload: {} })
+  assert.equal(valid.statusCode, 200)
+  assert.deepEqual(calls, [{ order: { idempotencyKey: 'x' }, challengeToken: 'token' }])
+  assert.equal(invalid.statusCode, 400)
+  assert.equal(invalid.json().error.code, 'INVALID_REQUEST')
+  await app.close()
+})
+
 test('catalog uses one SQL statement through existing entry points', async () => {
   const calls = []
   const db = database(async (sql, values) => {

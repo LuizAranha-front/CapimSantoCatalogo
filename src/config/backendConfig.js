@@ -28,9 +28,13 @@ export function getBackendConfig(env = import.meta.env) {
   if (!['supabase', 'http'].includes(driver)) {
     throw new BackendConfigError('INVALID_VITE_BACKEND_DRIVER', 'O backend público configurado é inválido.')
   }
+  const siteKey = typeof env?.VITE_TURNSTILE_SITE_KEY === 'string' ? env.VITE_TURNSTILE_SITE_KEY.trim() : ''
+  if (driver === 'http' && !siteKey) {
+    throw new BackendConfigError('MISSING_VITE_TURNSTILE_SITE_KEY', 'A chave pÃºblica do desafio nÃ£o foi definida.')
+  }
   return {
     driver,
     apiBaseUrl: driver === 'http' ? parseApiBaseUrl(env?.VITE_API_BASE_URL) : null,
+    turnstileSiteKey: driver === 'http' ? siteKey : null,
   }
 }
-

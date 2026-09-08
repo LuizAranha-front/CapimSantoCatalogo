@@ -32,6 +32,20 @@ function boundedInteger(env, name, fallback, minimum, maximum) {
   return value
 }
 
+function boolean(env, name, fallback) {
+  const value = env?.[name]
+  if (value === undefined || value === '') return fallback
+  if (value === 'true') return true
+  if (value === 'false') return false
+  throw new ApiConfigError(`INVALID_${name}`, `${name} must be true or false.`)
+}
+
+const TURNSTILE_TEST_SECRET_KEYS = new Set([
+  '1x0000000000000000000000000000000AA',
+  '2x0000000000000000000000000000000AA',
+  '3x0000000000000000000000000000000AA',
+])
+
 function httpOrigin(value) {
   let url
   try { url = new URL(value) } catch { throw new ApiConfigError('INVALID_APP_ORIGIN', 'APP_ORIGIN is invalid.') }
@@ -64,12 +78,33 @@ export function loadApiConfig(env = process.env) {
     loginLimitPerEmail: boundedInteger(env, 'LOGIN_LIMIT_PER_EMAIL', 5, 1, 100),
     loginLimitGlobal: boundedInteger(env, 'LOGIN_LIMIT_GLOBAL', 50, 1, 10_000),
     loginWindowSeconds: boundedInteger(env, 'LOGIN_WINDOW_SECONDS', 900, 10, 86_400),
+    turnstileSecretKey: required(env, 'TURNSTILE_SECRET_KEY'),
+    turnstileExpectedHostname: required(env, 'TURNSTILE_EXPECTED_HOSTNAME'),
+    turnstileExpectedAction: required(env, 'TURNSTILE_EXPECTED_ACTION'),
+    turnstileTimeoutMs: boundedInteger(env, 'TURNSTILE_TIMEOUT_MS', 5000, 100, 15_000),
+    turnstileTestMode: boolean(env, 'TURNSTILE_TEST_MODE', false),
+    orderAbuseHmacSecret: required(env, 'ORDER_ABUSE_HMAC_SECRET'),
+    orderLimitGlobal: boundedInteger(env, 'ORDER_LIMIT_GLOBAL', 50, 1, 10_000),
+    orderLimitPerPhone: boundedInteger(env, 'ORDER_LIMIT_PER_PHONE', 5, 1, 1000),
+    orderLimitWindowSeconds: boundedInteger(env, 'ORDER_LIMIT_WINDOW_SECONDS', 900, 10, 86_400),
   }
   if (config.sessionIdleSeconds > config.sessionAbsoluteSeconds) {
     throw new ApiConfigError('INVALID_SESSION_LIFETIME', 'SESSION_IDLE_SECONDS cannot exceed SESSION_ABSOLUTE_SECONDS.')
   }
+  if (config.orderAbuseHmacSecret.length < 32) {
+    throw new ApiConfigError('INVALID_ORDER_ABUSE_HMAC_SECRET', 'ORDER_ABUSE_HMAC_SECRET must contain at least 32 characters.')
+  }
   if (config.nodeEnv === 'production' && !config.appOrigin.startsWith('https://')) {
     throw new ApiConfigError('INSECURE_APP_ORIGIN', 'Production APP_ORIGIN must use HTTPS.')
+  }
+  if (config.nodeEnv === 'production' && config.turnstileTestMode) {
+    throw new ApiConfigError('TURNSTILE_TEST_MODE_FORBIDDEN', 'TURNSTILE_TEST_MODE cannot be enabled in production.')
+  }
+  if (config.nodeEnv === 'production' && TURNSTILE_TEST_SECRET_KEYS.has(config.turnstileSecretKey)) {
+    throw new ApiConfigError('TURNSTILE_TEST_SECRET_FORBIDDEN', 'Official Turnstile test secrets cannot be used in production.')
+  }
+  if (config.turnstileTestMode && !TURNSTILE_TEST_SECRET_KEYS.has(config.turnstileSecretKey)) {
+    throw new ApiConfigError('INVALID_TURNSTILE_TEST_SECRET', 'TURNSTILE_TEST_MODE requires an official Turnstile test secret.')
   }
   return Object.freeze(config)
 }

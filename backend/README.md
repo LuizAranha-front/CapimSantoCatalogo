@@ -5,7 +5,7 @@ This directory contains the isolated LOCAL-1/2 backend and LOCAL-3 admin-auth ex
 ## Scope
 
 - Official PostgreSQL 17 image only.
-- No PostgREST, GoTrue, Realtime, Storage, Edge Functions, or Turnstile.
+- No PostgREST, GoTrue, Realtime, Storage, or Edge Functions. LOCAL-5 uses only Cloudflare's official Turnstile test configuration.
 - Domain tables remain in the private schema.
 - catalog_runtime_api has no table CRUD and receives only explicit SQL entry-point execution.
 - LOCAL-2 adds the read-only catalog. LOCAL-3 adds only local admin identity, session, and auth guards; it does not port admin products, inventory, orders, or checkout to HTTP.
@@ -22,6 +22,7 @@ PowerShell commands:
     .\backend\scripts\localdb.ps1 test
     .\backend\scripts\localdb.ps1 auth-test
     .\backend\scripts\concurrency.ps1
+    .\backend\scripts\localdb.ps1 public-order-test
     .\backend\scripts\localdb.ps1 dump-restore
 
 POSIX commands:
@@ -30,6 +31,7 @@ POSIX commands:
     ./backend/scripts/localdb.sh migrate
     ./backend/scripts/localdb.sh test
     ./backend/scripts/localdb.sh auth-test
+    ./backend/scripts/localdb.sh public-order-test
     ./backend/scripts/localdb.sh dump-restore
 
 The migration runner is ordered plain psql; every migration records its Supabase provenance. Historical migrations remain unchanged.
@@ -98,7 +100,21 @@ Run the separate SQL gate with:
 
     .\backend\scripts\localdb.ps1 admin-catalog-test
 
-The full local integration test bootstraps an artificial identity, logs in, performs the administrative use cases, verifies the audit actor, and cleans up its fixtures. HTTP orders and admin orders are deliberately rejected as not implemented instead of falling back to Supabase; they remain assigned to LOCAL-5 and LOCAL-6. Image upload/storage is also outside LOCAL-4: existing textual image references are preserved.
+The full local integration test bootstraps an artificial identity, logs in, performs the administrative use cases, verifies the audit actor, and cleans up its fixtures. Admin orders remain explicitly unavailable in HTTP mode until LOCAL-6. Image upload/storage is also outside LOCAL-4: existing textual image references are preserved.
+
+## LOCAL-5 experimental public order HTTP
+
+With `VITE_BACKEND_DRIVER=http`, public checkout sends only `POST /api/orders` through `HttpOrderRepository`. The body separates canonical `order` material from the ephemeral `challengeToken`; that token is verified server-side and is never stored, included in order idempotency, or logged.
+
+Local browser runs use Cloudflare's official always-pass test site key `1x00000000000000000000AA` in `VITE_TURNSTILE_SITE_KEY` and its official matching test secret from `backend/api/.env.example`. Set `TURNSTILE_TEST_MODE=true` only for local/test runs. The API still calls Cloudflare Siteverify and requires `success: true`, but does not require hostname/action because the official dummy response may return `hostname: example.com` without an action. Test mode requires a recognized official dummy secret and startup rejects it in production.
+
+Production must use `TURNSTILE_TEST_MODE=false` (the default) with real credentials. Normal mode strictly requires `success: true`, the configured `TURNSTILE_EXPECTED_HOSTNAME`, and the configured `TURNSTILE_EXPECTED_ACTION`. Production startup also rejects all known official dummy secrets, even if test mode is false. Cloudflare does not document `metadata.result_with_testing_key` as a stable Siteverify contract, so local test-mode authorization is anchored to the explicit non-production flag plus a recognized official dummy secret instead of that response field.
+
+The API obtains canonical Brazilian phone digits from PostgreSQL and derives an opaque HMAC-SHA-256 bucket using `ORDER_ABUSE_HMAC_SECRET`. This secret must contain at least 32 random characters and stay only in the API environment. PostgreSQL atomically counts global and phone buckets in a private table. Existing same-key/same-material replay is handled before quota; blocked requests return a structured result so their counters commit instead of rolling back. Runtime cannot execute the older unprotected `api.create_order(jsonb)` entry point.
+
+Initial local values are 50 global attempts and 5 attempts per canonical phone in a 900-second window. These are **INITIAL LOCAL VALUE â€” MUST BE VALIDATED BEFORE BETA PROD**, configured by `ORDER_LIMIT_GLOBAL`, `ORDER_LIMIT_PER_PHONE`, and `ORDER_LIMIT_WINDOW_SECONDS`. An owner-only cleanup entry point removes expired buckets; LOCAL-5 adds no scheduler.
+
+Automated API tests inject the challenge verifier and require no Internet. Run `localdb.ps1 public-order-test`, `backend/scripts/concurrency.ps1`, and API integration with the usual runtime/test database URLs. For browser smoke, start HTTP mode with the official test site key and confirm Network uses `127.0.0.1:3100/api/orders`, never a Supabase `create_order` RPC. Challenge, rate-limit, and API failures preserve form/cart; retry uses a fresh token with the same idempotency key.
 
 ## LOCAL-3 experimental admin auth
 

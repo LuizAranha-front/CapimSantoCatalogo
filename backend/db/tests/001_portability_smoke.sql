@@ -27,7 +27,7 @@ select pg_temp.assert_true(not has_table_privilege('catalog_runtime_api','privat
 select pg_temp.assert_true(not has_table_privilege('catalog_runtime_api','private.inventory','select,insert,update,delete'), '12 no inventory CRUD');
 select pg_temp.assert_true(not has_table_privilege('catalog_runtime_api','private.products','select,insert,update,delete'), '13 no product CRUD');
 select pg_temp.assert_true(has_function_privilege('catalog_runtime_api','api.list_public_products()','execute'), '14 catalog execute granted');
-select pg_temp.assert_true(has_function_privilege('catalog_runtime_api','api.create_order(jsonb)','execute'), '15 create order execute granted');
+select pg_temp.assert_true(not has_function_privilege('catalog_runtime_api','api.create_order(jsonb)','execute') and has_function_privilege('catalog_runtime_api','api.local5_create_order(jsonb,bytea,integer,integer,integer)','execute'), '15 protected create only');
 select pg_temp.assert_true(not has_function_privilege('catalog_runtime_api','private.local1_change_order_lifecycle(bigint,bigint,text)','execute'), '16 admin lifecycle denied');
 
 set local role catalog_owner;
@@ -43,18 +43,18 @@ select pg_temp.assert_true(private.normalize_brazilian_phone('(85) 98765-4321')=
 
 select id as product_id from private.products where slug='local-1-unit' \gset
 set local role catalog_runtime_api;
-select api.create_order(jsonb_build_object(
+select api.local5_create_order(jsonb_build_object(
   'idempotencyKey','91000000-0000-0000-0000-000000000001',
   'customer',jsonb_build_object('name','LOCAL-1 Test','phone','(85) 98765-4321'),
   'fulfillment',jsonb_build_object('type','pickup'),
   'items',jsonb_build_array(jsonb_build_object('productId',:product_id,'saleType','unit','quantity',2))
-));
-select api.create_order(jsonb_build_object(
+), decode(repeat('11',32),'hex'), 50, 5, 900);
+select api.local5_create_order(jsonb_build_object(
   'idempotencyKey','91000000-0000-0000-0000-000000000001',
   'customer',jsonb_build_object('name','LOCAL-1 Test','phone','85987654321'),
   'fulfillment',jsonb_build_object('type','pickup'),
   'items',jsonb_build_array(jsonb_build_object('productId',:product_id,'saleType','unit','quantity',2))
-));
+), decode(repeat('11',32),'hex'), 50, 5, 900);
 reset role;
 select pg_temp.assert_true((select count(*)=1 from private.orders where idempotency_key='91000000-0000-0000-0000-000000000001'), '21 idempotent replay');
 select pg_temp.assert_true((select customer_phone='85987654321' and total_cents=1000 from private.orders where idempotency_key='91000000-0000-0000-0000-000000000001'), '22 pricing and phone authority');

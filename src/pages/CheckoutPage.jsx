@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { WHATSAPP_STORE_CONFIG } from '../config/whatsapp'
 import { useCatalog } from '../context/CatalogContext'
@@ -16,6 +16,8 @@ import {
   getCheckoutErrorMessage,
 } from '../services/publicCheckout'
 import { formatCurrencyFromCents } from '../utils/currency'
+import { getBackendConfig } from '../config/backendConfig'
+import TurnstileChallenge from '../components/TurnstileChallenge'
 
 function OrderItems({ items, serverValues = false }) {
   return (
@@ -96,6 +98,8 @@ function CheckoutSuccess({ order }) {
 }
 
 function CheckoutPage() {
+  const backendConfig = getBackendConfig()
+  const challengeRequired = backendConfig.driver === 'http'
   const { products, error: catalogError, isLoading: catalogLoading, isReady: catalogReady, getProductById } = useCatalog()
   const { inventoryRecords, error: inventoryError, isLoading: inventoryLoading, isReady: inventoryReady, getInventoryRecord } = useInventory()
   const { cartItems, cartTotalCents, clearCart, isHydrated } = useCart()
@@ -106,8 +110,14 @@ function CheckoutPage() {
   const [errorMessage, setErrorMessage] = useState('')
   const [reviewInput, setReviewInput] = useState(null)
   const [order, setOrder] = useState(null)
+  const [challengeToken, setChallengeToken] = useState('')
+  const [challengeGeneration, setChallengeGeneration] = useState(0)
   const sessionPromiseRef = useRef(null)
   const submittingRef = useRef(false)
+  const handleChallengeToken = useCallback((token) => { setChallengeToken(token); setErrorMessage('') }, [])
+  const handleChallengeUnavailable = useCallback(() => {
+    setErrorMessage('A validaÃ§Ã£o estÃ¡ temporariamente indisponÃ­vel. Tente novamente.')
+  }, [])
 
   const dataReady = catalogReady && !catalogLoading && !catalogError &&
     inventoryReady && !inventoryLoading && !inventoryError && isHydrated
@@ -168,7 +178,7 @@ function CheckoutPage() {
   }
 
   const handleSubmit = async () => {
-    if (submittingRef.current || !canSubmit || !reviewInput) return
+    if (submittingRef.current || !canSubmit || !reviewInput || (challengeRequired && !challengeToken)) return
 
     submittingRef.current = true
     setStatus('SUBMITTING')
@@ -179,12 +189,17 @@ function CheckoutPage() {
       await submission.submit(reviewInput, {
         storeOrder: setOrder,
         clearCart,
+        challengeToken,
       })
       setStatus('SUCCESS')
     } catch (error) {
       setErrorMessage(getCheckoutErrorMessage(error))
       setStatus('REVIEW')
     } finally {
+      if (challengeRequired) {
+        setChallengeToken('')
+        setChallengeGeneration((value) => value + 1)
+      }
       submittingRef.current = false
     }
   }
@@ -266,11 +281,15 @@ function CheckoutPage() {
             <OrderItems items={reviewItems} />
             <div className="checkout-server-total"><span>Total atual</span><strong>{formatCurrencyFromCents(reviewTotalCents)}</strong></div>
             {errorMessage && <p className="cart-availability-warning" role="alert">{errorMessage}</p>}
+            {challengeRequired && (
+              <TurnstileChallenge key={challengeGeneration} siteKey={backendConfig.turnstileSiteKey}
+                onToken={handleChallengeToken} onUnavailable={handleChallengeUnavailable} />
+            )}
             <div className="checkout-review-actions">
               <button className="continue-shopping-link" type="button" onClick={handleBackToEdit} disabled={disabled}>
                 Voltar e corrigir
               </button>
-              <button className="whatsapp-button" type="button" onClick={handleSubmit} disabled={disabled || !canSubmit}>
+              <button className="whatsapp-button" type="button" onClick={handleSubmit} disabled={disabled || !canSubmit || (challengeRequired && !challengeToken)}>
                 {disabled ? 'Enviando solicitação...' : 'Confirmar e enviar solicitação'}
               </button>
             </div>

@@ -10,3 +10,4 @@
 \ir migrations/095_local_api_login.sql
 \ir migrations/100_local_admin_auth.sql
 \ir migrations/110_local_admin_catalog.sql
+\ir migrations/120_local_public_order_protection.sql

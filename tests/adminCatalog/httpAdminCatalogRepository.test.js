@@ -39,10 +39,10 @@ test('HTTP admin maps domain error and never retries uncertain mutation', async 
 })
 
 test('admin catalog composition selects HTTP explicitly and Supabase otherwise', async () => {
-  const http=await createAdminCatalogRepositoryLoader({VITE_BACKEND_DRIVER:'http',VITE_API_BASE_URL:'http://127.0.0.1:3100'})()
+  const http=await createAdminCatalogRepositoryLoader({VITE_BACKEND_DRIVER:'http',VITE_API_BASE_URL:'http://127.0.0.1:3100',VITE_TURNSTILE_SITE_KEY:'test-site-key'})()
   assert.ok(http instanceof HttpAdminCatalogRepository)
   const source=(await import('node:fs/promises')).readFile
   const text=await source(new URL('../../src/repositories/index.js',import.meta.url),'utf8')
   assert.match(text,/driver === 'http'/); assert.match(text,/createSupabaseAdminCatalogRepository/)
-  assert.match(text,/HTTP_ORDERS_NOT_IMPLEMENTED/); assert.match(text,/HTTP_ADMIN_ORDERS_NOT_IMPLEMENTED/)
+  assert.match(text,/createHttpOrderRepository/); assert.match(text,/HTTP_ADMIN_ORDERS_NOT_IMPLEMENTED/)
 })

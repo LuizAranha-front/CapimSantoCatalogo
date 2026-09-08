@@ -18,11 +18,12 @@ case "${1:-}" in
   test) wait_healthy; compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/tests/001_portability_smoke.sql' ;;
   auth-test) wait_healthy; compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/tests/003_local_admin_auth.sql' ;;
   admin-catalog-test) wait_healthy; compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/tests/004_local_admin_catalog.sql' ;;
+  public-order-test) wait_healthy; compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/tests/005_local_public_order_protection.sql' ;;
   dump-restore) wait_healthy; compose exec -T postgres sh -c 'set -eu; test "$POSTGRES_DB" = capim_santo_local; rm -f /tmp/local1.dump; pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/local1.dump; dropdb --if-exists -U "$POSTGRES_USER" capim_santo_restore_check; createdb -U "$POSTGRES_USER" capim_santo_restore_check; pg_restore -U "$POSTGRES_USER" -d capim_santo_restore_check /tmp/local1.dump; psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d capim_santo_restore_check -f /workspace/db/tests/002_restore_check.sql; dropdb -U "$POSTGRES_USER" capim_santo_restore_check; rm -f /tmp/local1.dump' ;;
   reset)
     db=$(sed -n 's/^POSTGRES_DB=//p' "$ENV_FILE" | tail -n 1); confirm=$(sed -n 's/^LOCALDB_CONFIRM=//p' "$ENV_FILE" | tail -n 1)
     test "$db" = capim_santo_local && test "$confirm" = "$db" || { echo 'Refusing reset: local target confirmation is missing.' >&2; exit 3; }
     compose down --volumes ;;
   down) compose down ;;
-  *) echo 'Usage: localdb.sh up|migrate|test|auth-test|admin-catalog-test|dump-restore|reset|down' >&2; exit 2 ;;
+  *) echo 'Usage: localdb.sh up|migrate|test|auth-test|admin-catalog-test|public-order-test|dump-restore|reset|down' >&2; exit 2 ;;
 esac

@@ -27,7 +27,7 @@ export class CheckoutController {
     this.attempt = null
   }
 
-  submit(input) {
+  submit(input, transport = {}) {
     const material = buildOrderMaterial(input)
     const fingerprint = fingerprintOrderMaterial(material)
 
@@ -51,7 +51,7 @@ export class CheckoutController {
 
     const payload = buildOrderPayload(input, this.attempt.idempotencyKey)
     const request = Promise.resolve()
-      .then(() => this.orderRepository.createOrder(payload))
+      .then(() => this.orderRepository.createOrder(payload, transport))
       .then((order) => {
         this.attempt.result = order
         return order

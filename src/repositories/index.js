@@ -36,10 +36,14 @@ export function createPublicCatalogRepositoryLoader(env) {
 }
 
 export function getOrderRepository() {
-  orderRepositoryPromise ??= import('./supabaseOrderRepository.js')
-    .then(async ({ createSupabaseOrderRepository }) => {
-      const { getBackendConfig } = await import('../config/backendConfig.js')
-      if (getBackendConfig().driver === 'http') throw Object.assign(new Error('Orders HTTP is not implemented.'), { code: 'HTTP_ORDERS_NOT_IMPLEMENTED' })
+  orderRepositoryPromise ??= import('../config/backendConfig.js')
+    .then(async ({ getBackendConfig }) => {
+      const config = getBackendConfig()
+      if (config.driver === 'http') {
+        const { createHttpOrderRepository } = await import('./httpOrderRepository.js')
+        return createHttpOrderRepository({ apiBaseUrl: config.apiBaseUrl })
+      }
+      const { createSupabaseOrderRepository } = await import('./supabaseOrderRepository.js')
       return createSupabaseOrderRepository()
     })
     .catch((error) => {

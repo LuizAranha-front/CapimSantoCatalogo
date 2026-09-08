@@ -21,6 +21,17 @@ test('transport retry do mesmo material reutiliza a idempotencyKey', async () =>
   assert.deepEqual(payloads.map((payload) => payload.idempotencyKey), ['K1', 'K1'])
 })
 
+test('novo challenge token no retry preserva a mesma idempotencyKey', async () => {
+  const attempts = []; let calls = 0
+  const controller = new CheckoutController({
+    generateIdempotencyKey: () => 'K-CHALLENGE',
+    orderRepository: { async createOrder(payload, transport) { attempts.push({ key: payload.idempotencyKey, token: transport.challengeToken }); if (++calls === 1) throw Object.assign(new Error('provider'), { kind: 'transport' }); return order } },
+  })
+  await assert.rejects(controller.submit(input(), { challengeToken: 'token-1' }))
+  await controller.submit(input(), { challengeToken: 'token-2' })
+  assert.deepEqual(attempts, [{ key: 'K-CHALLENGE', token: 'token-1' }, { key: 'K-CHALLENGE', token: 'token-2' }])
+})
+
 test('504 realista preserva efeitos e retry explícito usa a mesma key até replay success', async () => {
   const payloads = []
   let calls = 0

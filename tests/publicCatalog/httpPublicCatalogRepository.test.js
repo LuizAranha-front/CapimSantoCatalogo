@@ -31,14 +31,15 @@ function response(body, status = 200) {
 }
 
 test('backend driver defaults to official Supabase mode', () => {
-  assert.deepEqual(getBackendConfig({}), { driver: 'supabase', apiBaseUrl: null })
+  assert.deepEqual(getBackendConfig({}), { driver: 'supabase', apiBaseUrl: null, turnstileSiteKey: null })
 })
 
 test('backend driver accepts explicit HTTP and validates base URL', () => {
   assert.deepEqual(getBackendConfig({
     VITE_BACKEND_DRIVER: 'http',
     VITE_API_BASE_URL: 'http://127.0.0.1:3100/',
-  }), { driver: 'http', apiBaseUrl: 'http://127.0.0.1:3100' })
+    VITE_TURNSTILE_SITE_KEY: 'test-site-key',
+  }), { driver: 'http', apiBaseUrl: 'http://127.0.0.1:3100', turnstileSiteKey: 'test-site-key' })
 })
 
 test('invalid driver and missing HTTP URL fail closed', () => {
@@ -141,6 +142,7 @@ test('composition creates HTTP only when explicitly selected', async () => {
     const load = createPublicCatalogRepositoryLoader({
       VITE_BACKEND_DRIVER: 'http',
       VITE_API_BASE_URL: 'http://127.0.0.1:3100',
+      VITE_TURNSTILE_SITE_KEY: 'test-site-key',
     })
     const repository = await load()
     assert.ok(repository instanceof HttpPublicCatalogRepository)
