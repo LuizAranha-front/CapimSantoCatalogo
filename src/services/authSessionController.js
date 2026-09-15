@@ -334,6 +334,7 @@ export function createAuthSessionController({ repository, onChange }) {
   }
 
   const signOut = async () => {
+    const confirmedState = state
     const requestMutationGeneration = beginMutation('sign_out')
 
     if (requestMutationGeneration === null) {
@@ -343,9 +344,6 @@ export function createAuthSessionController({ repository, onChange }) {
       )
     }
 
-    generation += 1
-    publish(createUnauthenticatedAuthState({ isLoading: true, isReady: false }))
-
     try {
       await repository.signOut()
       generation += 1
@@ -353,11 +351,7 @@ export function createAuthSessionController({ repository, onChange }) {
       finishMutation(requestMutationGeneration)
     } catch (error) {
       generation += 1
-      publish(
-        createUnauthenticatedAuthState({
-          error: safeError(error, 'SIGN_OUT_FAILED'),
-        }),
-      )
+      publish(confirmedState)
       finishMutation(requestMutationGeneration, error)
       throw error
     }

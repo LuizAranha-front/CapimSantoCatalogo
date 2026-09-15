@@ -8,7 +8,7 @@ This directory contains the isolated LOCAL-1/2 backend and LOCAL-3 admin-auth ex
 - No PostgREST, GoTrue, Realtime, Storage, or Edge Functions. LOCAL-5 uses only Cloudflare's official Turnstile test configuration.
 - Domain tables remain in the private schema.
 - catalog_runtime_api has no table CRUD and receives only explicit SQL entry-point execution.
-- LOCAL-2 adds the read-only catalog. LOCAL-3 adds only local admin identity, session, and auth guards; it does not port admin products, inventory, orders, or checkout to HTTP.
+- LOCAL-2 adds the read-only catalog; LOCAL-3 adds local admin identity/session; LOCAL-4 adds admin catalog; LOCAL-5 adds protected public orders; LOCAL-6 adds admin orders.
 - Functions prefixed private.local1_ verify domain portability only and are not granted to the runtime role.
 
 ## Run
@@ -149,3 +149,24 @@ The command prompts for a password without echoing it and refuses to overwrite a
     npm.cmd run admin:bootstrap -- --email admin@example.test --rotate
 
 There is no email password reset in HTTP mode. Use the offline rotation command. Disabling an identity takes effect on the next session resolution because active status is revalidated against PostgreSQL. Logout revokes the current session and expires both cookies; expired/revoked session cleanup is available to the database owner through `api.local_admin_expired_sessions_cleanup()` and is not granted to the runtime role.
+
+## LOCAL-7 operational validation
+
+The local topology is PostgreSQL on `127.0.0.1:55432`, Fastify on `127.0.0.1:3100`, and Vite on `127.0.0.1:5173`. Start PostgreSQL and migrate before starting the API, then start Vite with the selected build-time driver. A normal PowerShell cold start is:
+
+    .\backend\scripts\localdb.ps1 up
+    .\backend\scripts\localdb.ps1 migrate
+    Set-Location backend/api
+    npm.cmd start
+    Set-Location ../..
+    $env:VITE_BACKEND_DRIVER='http'
+    $env:VITE_API_BASE_URL='http://127.0.0.1:3100'
+    npm.cmd run dev
+
+The API deliberately supports degraded startup: `/health` remains 200 while PostgreSQL is down, `/ready` and DB-backed routes return sanitized 503 responses, and the existing pool recovers after PostgreSQL returns without an API restart. Sessions, public-order idempotency, and public rate-limit buckets are stored in PostgreSQL and therefore survive API restarts. The login limiter is process-local and resets on API restart. Vite holds no critical server state; driver changes (`supabase`/`http`) require a Vite restart because environment composition is startup/build-time. Neither driver falls back to the other.
+
+Authenticated admin navigation exposes `Sair`, which uses the selected auth repository. A confirmed logout revokes the server session, expires its cookies, and redirects to `/admin/login`; a failed request preserves the last confirmed authenticated UI state.
+
+For a full local validation, run the SQL gates listed above, `npm.cmd test` and `npm.cmd run test:integration` in `backend/api`, all repository-root test scripts, then `validate:catalog`, `build`, `lint`, and `localdb.ps1 dump-restore`. Migrations are expected to run once against a fresh database; they are not promised to be idempotent on an already migrated database. The restore harness uses a fresh disposable target and validates schema, catalog/inventory/order/auth tables, audit, credentials, idempotency/rate-limit persistence, and LOCAL-1..6 entry points. It does not retain a production backup artifact.
+
+Operational maintenance remains explicit: schedule owner-only expired-session cleanup and rate-limit cleanup in production, and implement automated off-host backup/restore drills. Unresolved LOCAL-8 decisions include image hosting/storage, monitoring and log aggregation, TLS/reverse proxy, secrets management, deployment/rollback, colocating PostgreSQL and API on one Droplet, and the process-local login limiter. Realtime remains intentionally absent.

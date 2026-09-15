@@ -209,7 +209,7 @@ test('TOKEN_REFRESHED revalida o contexto administrativo', async () => {
   controller.stop()
 })
 
-test('signOut delega e limpa estado antes da resposta', async () => {
+test('signOut preserva estado confirmado até a resposta', async () => {
   const signOutResult = deferred()
   const fake = createRepository({ session: sessionFor('user-1') })
   fake.repository.signOut = () => signOutResult.promise
@@ -218,11 +218,15 @@ test('signOut delega e limpa estado antes da resposta', async () => {
   await waitFor(() => controller.getState().canAccessAdminUi)
 
   const pending = controller.signOut()
+  assert.equal(controller.getState().user.id, 'user-1')
+  assert.equal(controller.getState().canAccessAdminUi, true)
+  assert.equal(controller.getState().isMutating, true)
+  assert.equal(controller.getState().mutationOperation, 'sign_out')
+  signOutResult.resolve()
+  await pending
   assert.equal(controller.getState().user, null)
   assert.equal(controller.getState().adminAccessContext, null)
   assert.equal(controller.getState().canAccessAdminUi, false)
-  signOutResult.resolve()
-  await pending
   assert.equal(controller.getState().isReady, true)
   controller.stop()
 })
@@ -577,7 +581,7 @@ test('mudança de usuário durante refresh descarta sessão antiga', async () =>
   controller.stop()
 })
 
-test('erro de signOut não restaura contexto administrativo anterior', async () => {
+test('erro de signOut preserva contexto administrativo confirmado', async () => {
   const fake = createRepository({ session: sessionFor('user-1') })
   fake.repository.signOut = async () => {
     throw Object.assign(new Error('synthetic signout failure'), { code: 'SIGN_OUT_FAILED' })
@@ -587,10 +591,11 @@ test('erro de signOut não restaura contexto administrativo anterior', async () 
   await waitFor(() => controller.getState().canAccessAdminUi)
 
   await assert.rejects(controller.signOut(), /synthetic signout failure/)
-  assert.equal(controller.getState().user, null)
-  assert.equal(controller.getState().adminAccessContext, null)
-  assert.equal(controller.getState().canAccessAdminUi, false)
+  assert.equal(controller.getState().user.id, 'user-1')
+  assert.equal(controller.getState().adminAccessContext.role, 'admin')
+  assert.equal(controller.getState().canAccessAdminUi, true)
   assert.equal(controller.getState().isMutating, false)
+  assert.equal(controller.getState().mutationError.code, 'SIGN_OUT_FAILED')
   controller.stop()
 })
 

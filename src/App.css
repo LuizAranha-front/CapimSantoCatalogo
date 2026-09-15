@@ -1361,6 +1361,26 @@
   color: #244720;
 }
 
+.admin-navigation button {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.admin-navigation button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.admin-navigation-error {
+  flex-basis: 100%;
+  color: #9f2727;
+  font-size: 0.875rem;
+}
+
 .admin-order-view-switch,
 .admin-order-filters {
   display: flex;
