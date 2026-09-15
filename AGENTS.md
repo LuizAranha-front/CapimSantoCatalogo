@@ -62,6 +62,23 @@ Atualmente:
 - pagamento online não pertence ao escopo final do Catálogo;
 - MFA administrativo não faz parte da arquitetura atual.
 
+# Target de produção aprovado — ainda não provisionado
+
+O decision gate experimental `LOCAL-8` aprovou, de forma condicionada aos gates PRE-PROD, o seguinte target para a futura produção do Catálogo:
+
+- frontend React/Vite em DigitalOcean App Platform Static Site, ou equivalente posteriormente aprovado;
+- Caddy terminando HTTPS e encaminhando para Fastify em localhost;
+- PostgreSQL 17 inicialmente no mesmo Droplet da API, acessível somente por localhost;
+- Cloudflare Turnstile protegendo a criação pública de pedidos;
+- backup lógico, criptografado e offsite;
+- autenticação administrativa própria com Argon2id, sessões opacas PostgreSQL, cookie HttpOnly, CSRF e validação de Origin.
+
+Este target não descreve infraestrutura existente. Nenhum recurso PROD foi provisionado, o Beta público continua bloqueado e Supabase permanece como backend oficial existente até migração/cutover futuros explicitamente autorizados. Não remover adapters, migrations ou caminhos Supabase antes do lifecycle de retirement aprovado.
+
+Antes do primeiro tráfego público, devem passar os gates PRE-PROD registrados em `docs/CATALOG_BETA_ROADMAP.md`. Qualquer fase que crie ou altere recursos Cloud, DNS, secrets ou dados PROD exige autorização explícita própria.
+
+PostgreSQL e API no mesmo Droplet são um risco inicial aceito, não uma decisão permanente. Reavaliar a separação do banco diante de pressão de CPU/RAM/disco/I/O, esgotamento de conexões, RTO inadequado, necessidade de alta disponibilidade, múltiplas instâncias da API, crescimento relevante de pedidos/PII ou indisponibilidade do host tornando-se inaceitável.
+
 # Pedidos e checkout
 
 - `private.orders` e `private.order_items` permanecem privadas e inacessíveis diretamente pelo browser;

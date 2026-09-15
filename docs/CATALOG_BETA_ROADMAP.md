@@ -154,13 +154,15 @@ O DEV permanece testável, mutável, descartável e separado dos dados reais de 
 
 ## 4.2 Beta / Produção do Catálogo
 
-Criar futuramente:
+Criar futuramente, conforme o target DigitalOcean condicionado aprovado em LOCAL-8:
 
 ```text
 CapimSantoCatalogo-PROD
 ```
 
 > Não transformar o projeto DEV atual em produção.
+
+`CapimSantoCatalogo-PROD` agora designa o ambiente isolado do Catálogo, não necessariamente um projeto Supabase. Nenhum recurso PROD existe ainda; Supabase permanece `ACTIVE LEGACY` até cutover e retirement aprovados.
 
 ## 4.3 Futuro desenvolvimento da Loja Online
 
@@ -368,10 +370,10 @@ Pagamento online = STORE-ONLY
 
 ### BLOCKER
 
-- abuso público de `api.create_order`: a idempotência evita duplicação da mesma tentativa, mas não impede spam com chaves diferentes;
+- ~~abuso público de `api.create_order` sem mitigação~~ — resolvido tecnicamente no experimento LOCAL por Turnstile, Fastify, limiter PostgreSQL e autoridade comercial SQL; permanece pendente configurar e validar o equivalente PROD;
 - primeiro administrador PROD ainda sem runbook seguro e reproduzível;
 - checkout coleta nome, telefone, endereço e notas sem processo/aviso de privacidade validado; requer validação externa;
-- infraestrutura PROD ainda não decidida.
+- ~~infraestrutura PROD ainda não decidida~~ — decisão `GO DIGITALOCEAN — CONDICIONADO A PRE-PROD MUSTS` aprovada em LOCAL-8; provisionamento e gates PROD continuam pendentes.
 
 ### MUST BEFORE BETA
 
@@ -409,15 +411,19 @@ Pagamento online = STORE-ONLY
 - reconciliation;
 - lifecycle financeiro.
 
-## 7.4 Decisões de infraestrutura pendentes
+## 7.4 Decisões de infraestrutura reconciliadas
 
-- [D] hosting provider;
+- [x] target de hosting: DigitalOcean, condicionado aos gates PRE-PROD;
+- [x] frontend target: App Platform Static Site ou equivalente posteriormente aprovado;
+- [x] API target: Caddy HTTPS → Fastify localhost;
+- [x] database target: PostgreSQL 17 localhost, inicialmente no mesmo Droplet;
+- [x] proteção pública target: Cloudflare Turnstile + limiter PostgreSQL;
+- [x] backup target: lógico, criptografado e offsite;
 - [D] public domain;
-- [D] projeto Supabase PROD;
 - [D] região PROD;
-- [D] Auth Site URL;
-- [D] redirect URLs;
 - [D] método de deployment dos security headers.
+
+Supabase permanece `ACTIVE LEGACY` e backend oficial existente até migração/cutover aprovados. Nenhum ambiente DigitalOcean PROD foi provisionado.
 
 ## 7.5 Requisitos de identidade e conteúdo antes do Beta
 
@@ -430,18 +436,17 @@ Pagamento online = STORE-ONLY
 - [ ] textos finais;
 - [ ] imagens e conteúdo comercial aprovados.
 
-## 7.6 Plano preliminar de fases
+## 7.6 Reconciliação das fases anteriores
 
-1. `4B.3J.12-B1A` — Public Order Abuse Mitigation Design;
-2. `4B.3J.12-B1B` — Implement Approved Abuse Protection;
-3. `4B.3J.12-B2` — Database Reproduction + Admin Bootstrap;
-4. `4B.3J.12-B3` — Release Identity + Public Configuration;
-5. `4B.3J.12-B4` — Hosting / Domain / Operations Decisions;
-6. `4B.3J.12-C` — Create Catalog PROD;
-7. `4B.3J.12-D` — Production Technical Smoke;
-8. `Beta 3.1` — First Real Use Cycle.
+1. `4B.3J.12-B1A/B1B` — reconciliadas pelo experimento LOCAL-5/7: o target aprovado é Browser → Turnstile → Fastify → limiter PostgreSQL → autoridade comercial SQL, mantendo idempotência obrigatória. Isso não significa configuração PROD concluída.
+2. `4B.3J.12-B2` — reprodução PostgreSQL e bootstrap foram tecnicamente validados em LOCAL; o runbook e a execução PROD permanecem pendentes.
+3. `4B.3J.12-B3` — identidade pública, domínio, configuração e conteúdo PROD permanecem pendentes.
+4. `4B.3J.12-B4` — decision gate concluído por LOCAL-8; design executável e operação permanecem no plano PRE-PROD.
+5. `4B.3J.12-C` — passa a significar provisionar o ambiente DigitalOcean aprovado, não criar automaticamente um projeto Supabase PROD.
+6. `4B.3J.12-D` — permanece o smoke técnico do ambiente real.
+7. `Beta 3.1` — continua sendo o primeiro ciclo de uso real após todos os gates anteriores.
 
-`4B.3J.12-B1A` é exclusivamente design e decisão. Nenhuma mitigação deve ser implementada antes de aprovação explícita.
+O histórico original de B1A/B1B permanece preservado. A validação LOCAL-0..8 foi experimental e não autoriza tráfego ou infraestrutura PROD.
 
 ---
 
@@ -455,14 +460,14 @@ Objetivo: criar ambiente separado para operações reais.
 
 ## 8.1 Requisitos
 
-- [ ] criar `CapimSantoCatalogo-PROD`;
+- [ ] provisionar o ambiente DigitalOcean `CapimSantoCatalogo-PROD` conforme autorização Cloud específica;
 - [ ] escolher região conscientemente;
-- [ ] configurar Auth;
-- [ ] manter public signup conforme arquitetura aprovada;
+- [ ] configurar autenticação administrativa própria e bootstrap offline;
+- [ ] manter autenticação de clientes fora do escopo atual;
 - [ ] aplicar migrations;
-- [ ] validar schemas/Data API;
+- [ ] validar schemas e entry points HTTP/SQL;
 - [ ] validar grants;
-- [ ] validar RLS/FORCE;
+- [ ] validar que o runtime não possui CRUD direto no schema `private`;
 - [ ] criar primeiro admin sem senha hard-coded em Git;
 - [ ] carregar catálogo real por processo controlado;
 - [ ] configurar frontend para PROD;
@@ -1160,7 +1165,160 @@ Valores possíveis para Revalidação:
 
 ---
 
-# 31. Decision Log
+# 31. PRE-PROD — execução do target DigitalOcean aprovado
+
+Status geral:
+
+- [ ] **PRE-PROD — PUBLIC TRAFFIC BLOCKED**
+
+Origem da decisão:
+
+```text
+EXPERIMENT LOCAL-0..7
+→ viabilidade, regressão, recovery e restore comprovados
+→ LOCAL-8 PRODUCTION INFRASTRUCTURE DECISION GATE
+→ GO DIGITALOCEAN — CONDICIONADO A PRE-PROD MUSTS
+```
+
+Target aprovado, ainda não provisionado:
+
+```text
+React/Vite → DigitalOcean App Platform Static Site (ou equivalente aprovado)
+Internet → Caddy HTTPS → Fastify localhost → PostgreSQL 17 localhost
+Public order → Cloudflare Turnstile → Fastify → limiter PostgreSQL → SQL authority
+PostgreSQL → backup lógico → criptografia → destino offsite
+```
+
+Supabase continua intacto e oficial até cutover aprovado e período de observação. Beta permanece bloqueado.
+
+## 31.1 Estado de prontidão
+
+| Área | Estado |
+|---|---|
+| Application code | READY |
+| Database portability | READY |
+| Security | READY WITH MUSTS |
+| Backup mechanics | READY WITH MUSTS |
+| Operations | NOT READY |
+| Deployment | NOT READY |
+| Observability | NOT READY |
+| Infrastructure | NOT READY |
+
+## 31.2 Registry de PRE-PROD MUSTs
+
+Todos os itens começam em `TODO`. `Gate` é a evidência mínima para fechamento; nenhum item é concluído apenas por documentação ou implementação sem verificação. Na coluna `Fase`, `PP-n` é abreviação de `PRE-PROD-n`.
+
+| ID | Descrição | Categoria | Necessidade | Dependência | Gate | Fase | Status |
+|---|---|---|---|---|---|---|---|
+| PPM-001 | Privacy/PII técnico | Privacy | Mapear e limitar dados pessoais | contratos atuais | checklist 31.3 aprovado e testado | PP-1 | TODO |
+| PPM-002 | Review legal/externo | Privacy | Decidir requisitos não técnicos sem inventá-los | PPM-001 | decisão externa registrada | PP-10 | TODO |
+| PPM-003 | Domínio e região | Infrastructure | Fixar origem, latência e residência operacional | decisão comercial | domínio/região aprovados | PP-2 | TODO |
+| PPM-004 | Provisionar host | Infrastructure | Criar o target isolado | PP-003, autorização Cloud | inventário e ownership verificados | PP-6 | TODO |
+| PPM-005 | Cloud firewall | Security | Expor somente 80/443 e SSH restrito | PPM-004 | scan externo; 5432/3100 fechados | PP-7 | TODO |
+| PPM-006 | SSH hardening e patching | Security | Reduzir tomada do host | PPM-004 | login root/senha bloqueados; patch runbook | PP-7 | TODO |
+| PPM-007 | TLS/Caddy | Security | HTTPS e renovação | PPM-003/004 | TLS válido e renewal testado | PP-7 | TODO |
+| PPM-008 | Bind localhost | Network | Impedir bypass do proxy/DB público | PPM-004 | sockets e scan confirmam localhost | PP-7 | TODO |
+| PPM-009 | CORS/APP_ORIGIN PROD | Application security | Fixar browser origin | PPM-003/007 | origins permitida/negada testadas | PP-8 | TODO |
+| PPM-010 | Security headers | Application security | Endurecer respostas públicas | PPM-007 | header scan aprovado | PP-1/8 | TODO |
+| PPM-011 | Secrets PROD | Security | Isolar credentials e chaves | PPM-004 | scan, permissions e owners aprovados | PP-7 | TODO |
+| PPM-012 | Login limiter persistente | Application security | Sobreviver restart/múltiplos processos | PostgreSQL hardened | teste real entre processos | PP-1 | TODO |
+| PPM-013 | Session cleanup | Maintenance | Limitar retenção de sessões | scheduler | job, métricas e falha testados | PP-3/7 | TODO |
+| PPM-014 | Order limiter cleanup | Maintenance | Limitar crescimento de buckets | scheduler | job e janela expirada testados | PP-3/7 | TODO |
+| PPM-015 | Backup automation | Recovery | Cumprir RPO aprovado | host/DB | execução agendada e alertada | PP-3/7 | TODO |
+| PPM-016 | Backup encryption | Recovery | Proteger PII fora do banco | secrets | restore exige chave autorizada | PP-3 | TODO |
+| PPM-017 | Backup offsite | Recovery | Sobreviver perda do Droplet | PPM-015/016 | cópia fora do host verificada | PP-3/7 | TODO |
+| PPM-018 | Restore drill | Recovery | Provar backup utilizável | PPM-015..017 | API opera contra restore fresh | PP-3/10 | TODO |
+| PPM-019 | Process supervision | Operations | Restart controlado de Caddy/API/DB | PPM-004 | kill/reboot recovery testado | PP-2/7 | TODO |
+| PPM-020 | Monitoring | Observability | Detectar CPU/RAM/disco/DB/API | PPM-004 | dashboards e probes ativos | PP-4/7 | TODO |
+| PPM-021 | Alerting | Observability | Acionar operador | PPM-020 | alertas sintéticos recebidos | PP-4/7 | TODO |
+| PPM-022 | Log rotation/retention | Privacy/operations | Evitar PII e disco cheio | PPM-004 | rotação, limite e scan PII | PP-4/7 | TODO |
+| PPM-023 | Deployment controlado | Delivery | Releases repetíveis e auditáveis | runbook/CI | tag → deploy → smoke comprovado | PP-5/8 | TODO |
+| PPM-024 | Migration procedure | Database | Aplicar SQL uma vez com owner isolado | backup/deploy | rehearsal em restore fresh | PP-5/9 | TODO |
+| PPM-025 | Rollback | Recovery | Reverter frontend/API e tratar DB | PPM-023/024 | ensaio e abort criteria aprovados | PP-5/10 | TODO |
+| PPM-026 | Data migration | Data | Levar dados autorizados e reconciliados | host hardened/privacy | contagens e invariantes aprovadas | PP-9/11 | TODO |
+| PPM-027 | Admin bootstrap | Auth | Criar primeira credential sem reutilizar hash | host hardened/secrets | login/rotate/revoke testados | PP-7/9 | TODO |
+| PPM-028 | Turnstile PROD | Abuse protection | Bloquear abuso com chaves reais | domínio/origin | success/failure/hostname/action | PP-8 | TODO |
+| PPM-029 | Frontend deploy | Delivery | Servir build, TLS e SPA fallback | domínio/API | deep links e driver HTTP testados | PP-8 | TODO |
+| PPM-030 | PROD smoke | Release | Provar público/admin/recovery real | PPM-001..029 aplicáveis | matriz técnica assinada | PP-10 | TODO |
+| PPM-031 | Observation gate | Release | Validar estabilidade antes de retirement | cutover | período e critérios aprovados/atingidos | PP-12 | TODO |
+
+## 31.3 Privacy/PII gate
+
+### Technical privacy review — MUST
+
+- campos identificados: nome, telefone, endereço/complemento, observações e dados operacionais de pedidos;
+- persistência autorizada somente em `private.orders`, `private.order_items`, audit estritamente necessário e backups;
+- acesso somente por entry points administrativos autenticados e operadores autorizados;
+- `POST /api/orders` retorna somente o snapshot do pedido recém-criado; `/api/catalog` não retorna PII; `GET /api/admin/orders` e `GET /api/admin/orders/:id` são os endpoints HTTP autorizados a retornar as allowlists operacionais de pedido ao admin autenticado;
+- password, session/CSRF tokens, Turnstile token, endereço, notas e request bodies não podem aparecer em logs;
+- backups contêm PII e exigem criptografia, controle de acesso, retenção e destruição verificável;
+- definir retenção por tipo de dado, procedure de correção/deleção e efeitos em backup/audit;
+- definir processo de concessão/revogação e revisão de acesso administrativo;
+- definir detecção, contenção, rotação, comunicação e recovery para incidente;
+- proibir PII real em DEV/test e cópia indiscriminada para a futura Loja Online;
+- exigir boundary, autorização, reconciliação e descarte seguro na migração PROD.
+
+### LEGAL/EXTERNAL REVIEW — DECISION REQUIRED
+
+Uma revisão externa deve decidir aviso de privacidade, bases/requisitos aplicáveis, retenção e atendimento ao titular. Este roadmap não presume nem inventa obrigação jurídica específica. O gate fecha somente com decisão externa registrada e refletida nos critérios técnicos.
+
+## 31.4 Fases PRE-PROD
+
+| Fase | Objetivo | Cloud mutation |
+|---|---|---|
+| PRE-PROD-0 | Reconciliar roadmap e plano | Não autorizada |
+| PRE-PROD-1 | Application security closure | Não, salvo autorização nova explícita |
+| PRE-PROD-2 | Infrastructure design e runbooks | Não autorizada |
+| PRE-PROD-3 | Backup/recovery production design | Não autorizada |
+| PRE-PROD-4 | Observability/logging design | Não autorizada |
+| PRE-PROD-5 | Deployment/migration/rollback design | Não autorizada |
+| PRE-PROD-6 | Provisionamento de infraestrutura | **EXPLICIT CLOUD MUTATION AUTHORIZATION REQUIRED** |
+| PRE-PROD-7 | Hardened host e bootstrap | **EXPLICIT CLOUD/PROD MUTATION AUTHORIZATION REQUIRED** |
+| PRE-PROD-8 | Production application deployment | **EXPLICIT CLOUD/PROD MUTATION AUTHORIZATION REQUIRED** |
+| PRE-PROD-9 | Data migration rehearsal | Autorização de dados/targets obrigatória; sem PII em DEV |
+| PRE-PROD-10 | Cutover readiness audit | Read-only por padrão; mutações exigem autorização |
+| PRE-PROD-11 | Production cutover | **EXPLICIT CUTOVER, DNS AND PROD DATA AUTHORIZATION REQUIRED** |
+| PRE-PROD-12 | Observation e Supabase retirement decision | Retirement exige aprovação formal própria |
+
+Cada fase deve ter escopo pequeno, precondições, rollback, evidências e report próprios. PRE-PROD-6 é a primeira fase autorizável a criar recursos, mas PRE-PROD-0 não concede essa autorização.
+
+## 31.5 Supabase retirement lifecycle
+
+1. `ACTIVE LEGACY` — estado atual; backend oficial intacto e mutável conforme operação aprovada.
+2. `READ-ONLY LEGACY` — após bloqueio de writes no cutover, preservado para conferência.
+3. `ROLLBACK REFERENCE` — mantido sem novos writes enquanto rollback/reconciliação ainda forem possíveis.
+4. `RETIREMENT ELIGIBLE` — somente após cutover bem-sucedido, observation gate cumprido, backup validado, reconciliação completa e ausência de necessidade de rollback.
+5. `RETIRED` — somente após aprovação formal, export final e revogação controlada.
+
+A duração da janela de observação será definida em PRE-PROD-10 conforme volume, criticidade, RPO/RTO aprovados e capacidade de reconciliação; não é fixada arbitrariamente aqui.
+
+## 31.6 Data migration policy
+
+- migrar categories, products, inventory, orders, order items, audit necessário e idempotency aplicável;
+- preservar relações, IDs/keys necessários, centavos, versões e snapshots;
+- não copiar sessões antigas;
+- não presumir compatibilidade de hashes Supabase Auth;
+- criar o primeiro admin PROD por bootstrap offline com credential nova;
+- não copiar PII real para DEV, rehearsal não autorizado ou Loja Online;
+- executar migração PROD somente após host hardened, privacy gate e backup/rollback;
+- reconciliar contagens, totais, inventory, entry points, PII e audit antes do cutover.
+
+## 31.7 Same-Droplet, backup, images e Realtime
+
+PostgreSQL + Fastify no mesmo Droplet é `ACCEPTABLE INITIAL RISK`. Reavaliar/separar diante de pressão de recursos ou disco/I/O, connection exhaustion, RTO inadequado, necessidade de HA, múltiplas APIs, crescimento relevante de pedidos/PII ou indisponibilidade do host tornando-se inaceitável.
+
+Objetivos candidatos, ainda `TO BE FORMALLY APPROVED` e não SLA:
+
+- RPO candidate: 1 hora;
+- RTO candidate: 4 horas.
+
+Image hosting permanece `ACCEPTABLE INITIAL RISK / UNRESOLVED` enquanto URLs/referências existentes atenderem ao Beta. Não criar storage próprio sem requisito real.
+
+Admin Orders polling de 15 segundos é aceito inicialmente. Realtime é `NOT REQUIRED FOR INITIAL PROD`.
+
+---
+
+# 32. Decision Log
 
 ## DEC-001 — Pagamento online fora da versão final do Catálogo
 
@@ -1186,9 +1344,17 @@ Beta 3 possui no mínimo duas rodadas de uso real. Uma feature nova descoberta e
 
 O core funcional não é suficiente para autorizar exposição pública. Antes do primeiro Beta público devem passar os gates de abuse protection, privacy validation, clean reproduction, admin bootstrap, infraestrutura PROD, configuração de deployment/security e production smoke.
 
+## DEC-005 — Backend próprio em DigitalOcean como target condicionado
+
+**Status:** APROVADA EM LOCAL-8
+
+LOCAL-0..7 provaram a viabilidade técnica do backend próprio. LOCAL-8 decidiu `GO DIGITALOCEAN — CONDICIONADO A PRE-PROD MUSTS`, com frontend estático, Caddy/Fastify, PostgreSQL 17 inicialmente no mesmo Droplet, Turnstile e backup lógico criptografado offsite.
+
+Esta decisão não significa deploy concluído. Supabase permanece intacto como backend oficial existente até migração, cutover, observação e retirement formalmente aprovados.
+
 ---
 
-# 32. Próxima fase autorizada
+# 33. Próxima fase autorizada
 
 Estado atual:
 
@@ -1196,22 +1362,25 @@ Estado atual:
 4B.3J.10 COMPLETE
 4B.3J.11 COMPLETE
 4B.3J.12-A COMPLETE
+LOCAL-0..7 PASS IMPLEMENTATION
+LOCAL-8 GO DIGITALOCEAN — CONDITIONED
+PRE-PROD-0 ROADMAP RECONCILIATION COMPLETE
 
 Próxima:
-4B.3J.12-B1A — PUBLIC ORDER ABUSE MITIGATION DESIGN
+PRE-PROD-1 — APPLICATION SECURITY CLOSURE
 ```
 
 Status:
 
-- [ ] **4B.3J.12-B1A — PUBLIC ORDER ABUSE MITIGATION DESIGN**
+- [ ] **PRE-PROD-1 — APPLICATION SECURITY CLOSURE**
 
-Objetivo: avaliar alternativas e produzir uma decisão aprovada para mitigar abuso de `api.create_order` antes do Beta público.
+Objetivo: fechar o desenho e os gates verificáveis de privacy técnico, security headers, login limiter persistente e configurações application-level antes de qualquer provisionamento.
 
-NÃO implementar mitigação durante esta fase de design.
+PRE-PROD-1 não autoriza criação de recursos Cloud, DNS, secrets PROD, deploy, migração ou cutover.
 
 ---
 
-# 33. Regras para o Codex atualizar este documento
+# 34. Regras para o Codex atualizar este documento
 
 Ao final de uma fase, Codex deve:
 
@@ -1232,7 +1401,7 @@ Ao final de uma fase, Codex deve:
 
 ---
 
-# 34. Definition of Done do Catálogo
+# 35. Definition of Done do Catálogo
 
 O Capim Santo Catálogo somente poderá ser considerado final quando:
 
@@ -1255,7 +1424,25 @@ O Capim Santo Catálogo somente poderá ser considerado final quando:
 
 ---
 
-# 35. Histórico de atualização
+# 36. Histórico de atualização
+
+## 2026-09-15 — PRE-PROD-0 roadmap reconciliation
+
+Registrado:
+
+- LOCAL-0..7 como validação técnica do backend próprio;
+- LOCAL-8 como `GO DIGITALOCEAN — CONDICIONADO A PRE-PROD MUSTS`;
+- target DigitalOcean ainda não provisionado;
+- B1A/B1B e demais fases B reconciliadas sem apagar histórico;
+- registry rastreável de PRE-PROD MUSTs;
+- privacy/PII gate técnico separado de decisão legal/externa;
+- fases PRE-PROD-1..12 e boundaries explícitos de Cloud/PROD mutation;
+- lifecycle de retirement Supabase;
+- política de migração sem sessões/hashes Supabase Auth presumidos;
+- same-Droplet como risco inicial aceito com exit criteria;
+- RPO 1h/RTO 4h apenas como candidatos a aprovação;
+- Beta público mantido bloqueado;
+- próxima fase definida como PRE-PROD-1.
 
 ## 2026-09-03 — 4B.3J.12-A concluída
 
@@ -1286,7 +1473,7 @@ Registrado:
 
 ---
 
-# 36. Resumo executivo atual
+# 37. Resumo executivo atual
 
 ```text
 CAPIM SANTO CATÁLOGO
@@ -1298,7 +1485,7 @@ Beta readiness:
 ████████████████████  AUDIT COMPLETE — PUBLIC BETA BLOCKED
 
 Production/Beta environment:
-░░░░░░░░░░░░░░░░░░░░  PENDING
+██░░░░░░░░░░░░░░░░░░  TARGET APPROVED — NOT PROVISIONED
 
 Real-use validation:
 ░░░░░░░░░░░░░░░░░░░░  PENDING
@@ -1313,4 +1500,4 @@ Future Online Store:
 STORE-ONLY / AFTER CATALOG v1.0.0
 ```
 
-**Próximo passo:** `4B.3J.12-B1A — PUBLIC ORDER ABUSE MITIGATION DESIGN`.
+**Próximo passo:** `PRE-PROD-1 — APPLICATION SECURITY CLOSURE`.
