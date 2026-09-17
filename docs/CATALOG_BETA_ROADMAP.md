@@ -1212,7 +1212,7 @@ Todos os itens começam em `TODO`. `Gate` é a evidência mínima para fechament
 |---|---|---|---|---|---|---|---|
 | PPM-001 | Privacy/PII técnico | Privacy | Mapear e limitar dados pessoais | contratos atuais | checklist 31.3 aprovado e testado | PP-1 | DONE |
 | PPM-002 | Review legal/externo | Privacy | Decidir requisitos não técnicos sem inventá-los | PPM-001 | decisão externa registrada | PP-10 | TODO |
-| PPM-003 | Domínio e região | Infrastructure | Fixar origem, latência e residência operacional | decisão comercial | domínio/região aprovados | PP-2 | TODO |
+| PPM-003 | Domínio e região | Infrastructure | Fixar origem, latência e residência operacional | decisão comercial | domínio/região aprovados | PP-2 | DESIGN COMPLETE / DECISION TODO |
 | PPM-004 | Provisionar host | Infrastructure | Criar o target isolado | PP-003, autorização Cloud | inventário e ownership verificados | PP-6 | TODO |
 | PPM-005 | Cloud firewall | Security | Expor somente 80/443 e SSH restrito | PPM-004 | scan externo; 5432/3100 fechados | PP-7 | TODO |
 | PPM-006 | SSH hardening e patching | Security | Reduzir tomada do host | PPM-004 | login root/senha bloqueados; patch runbook | PP-7 | TODO |
@@ -1228,7 +1228,7 @@ Todos os itens começam em `TODO`. `Gate` é a evidência mínima para fechament
 | PPM-016 | Backup encryption | Recovery | Proteger PII fora do banco | secrets | restore exige chave autorizada | PP-3 | TODO |
 | PPM-017 | Backup offsite | Recovery | Sobreviver perda do Droplet | PPM-015/016 | cópia fora do host verificada | PP-3/7 | TODO |
 | PPM-018 | Restore drill | Recovery | Provar backup utilizável | PPM-015..017 | API opera contra restore fresh | PP-3/10 | TODO |
-| PPM-019 | Process supervision | Operations | Restart controlado de Caddy/API/DB | PPM-004 | kill/reboot recovery testado | PP-2/7 | TODO |
+| PPM-019 | Process supervision | Operations | Restart controlado de Caddy/API/DB | PPM-004 | kill/reboot recovery testado | PP-2/7 | DESIGN COMPLETE / HOST GATE TODO |
 | PPM-020 | Monitoring | Observability | Detectar CPU/RAM/disco/DB/API | PPM-004 | dashboards e probes ativos | PP-4/7 | TODO |
 | PPM-021 | Alerting | Observability | Acionar operador | PPM-020 | alertas sintéticos recebidos | PP-4/7 | TODO |
 | PPM-022 | Log rotation/retention | Privacy/operations | Evitar PII e disco cheio | PPM-004 | rotação, limite e scan PII | PP-4/7 | TODO |
@@ -1527,4 +1527,26 @@ Decisões de escopo e riscos restantes:
 - backups contêm PII; criptografia, acesso, retenção e destruição permanecem gates `PPM-015..018`;
 - browser smoke mínimo permanece pendente como verificação de ambiente.
 
-**Próximo passo proposto:** `PRE-PROD-2 — Infrastructure design e runbooks` (não iniciado).
+## 2026-09-16 — PRE-PROD-2 infrastructure design and runbooks
+
+Resultado: `ENVIRONMENT/DECISION GAP`, com o desenho concluído e nenhuma mutação Cloud executada.
+
+Entregas:
+
+- topologia App Platform Static Site + Caddy/Fastify/PostgreSQL 17 no mesmo Droplet;
+- listeners, firewall Cloud/host, SSH, usuários Unix, filesystem, secrets e credenciais separados;
+- contratos futuros de Caddy, trust proxy restrito, headers, systemd e PostgreSQL;
+- frontend, DNS, CORS, Turnstile outbound, startup/reboot e release boundaries;
+- baseline de recursos, política de disco/OS/time e hooks para logging, monitoring e backup;
+- runbooks futuros para SSH, reboot, Fastify, PostgreSQL, Caddy/TLS, disco e perda de host;
+- privacy boundary preservado e Supabase mantido `ACTIVE LEGACY`.
+
+Registry:
+
+- `PPM-003`: design concluído; `REGION — DECISION REQUIRED` e `DOMAIN — DECISION REQUIRED`, portanto gate continua aberto;
+- `PPM-019`: supervision/runbooks desenhados; kill/reboot recovery depende do host real em PP-7, portanto gate continua aberto;
+- nenhum item dependente de host real foi marcado `DONE`.
+
+Decisões pendentes: domínio canônico, região, confirmação do tamanho antes da criação Cloud, critérios detalhados de backup em PRE-PROD-3 e posterior verificação no host. Beta continua bloqueado; nenhuma infraestrutura PROD existe.
+
+**Próximo passo proposto:** `PRE-PROD-3 — Backup/recovery production design` (não iniciado).
