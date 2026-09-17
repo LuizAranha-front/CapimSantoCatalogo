@@ -1,5 +1,15 @@
 # Experimental vanilla PostgreSQL and HTTP backend
 
+## PRE-PROD-1 application security
+
+Administrative login limiting is persistent and atomic in PostgreSQL: a global bucket and an identifier bucket are shared by every API process and survive process restarts. The API normalizes the email and sends only its HMAC-SHA-256 digest, derived with the dedicated `AUTH_ABUSE_HMAC_SECRET`; the limiter table contains no raw email. This secret must contain at least 32 random characters and must not be reused as the order-abuse, Turnstile, or database secret. Server secrets must never use a `VITE_*` name. Runtime has EXECUTE only on the narrow limiter entry point and no table CRUD. If PostgreSQL is unavailable, login returns a sanitized `AUTH_UNAVAILABLE` 503 and does not fall back to memory or report invalid credentials.
+
+Fastify sets `X-Content-Type-Options`, clickjacking, referrer, permissions, and same-origin resource-policy headers on its responses. Administrative API responses additionally use `Cache-Control: no-store`. HSTS awaits the production TLS/reverse-proxy decision; frontend CSP belongs to the static frontend/deployment boundary; and proxy trust remains disabled until that topology is approved. Login-limiter cleanup remains assigned to the later operational-maintenance phase rather than PRE-PROD-1.
+
+Run its database gate after migration with:
+
+    .\backend\scripts\localdb.ps1 application-security-test
+
 This directory contains the isolated LOCAL-1/2 backend and LOCAL-3 admin-auth experiments. Supabase remains the official backend; these commands do not connect to the Supabase DEV project.
 
 ## Scope

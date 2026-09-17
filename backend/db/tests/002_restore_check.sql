@@ -10,9 +10,11 @@ select (select count(*)=1 from private.orders where idempotency_key='92000000-00
        to_regprocedure('api.local5_create_order(jsonb,bytea,integer,integer,integer)') is not null and
        to_regprocedure('api.local6_admin_orders_list(uuid,text,integer,integer,text,date,date)') is not null and
        to_regprocedure('api.local6_admin_order_detail(uuid,bigint)') is not null and
-       to_regprocedure('api.local6_admin_order_transition(uuid,bigint,bigint,text)') is not null as restore_ok \gset
+       to_regprocedure('api.local6_admin_order_transition(uuid,bigint,bigint,text)') is not null and
+       to_regclass('private.local_admin_login_rate_limits') is not null and
+       to_regprocedure('api.preprod1_admin_login_rate_limit_take(bytea,integer,integer,integer)') is not null as restore_ok \gset
 \if :restore_ok
-  \echo 'PASS: restored schema, LOCAL-1 fixtures, and LOCAL-2..6 entry points are complete.'
+  \echo 'PASS: restored schema, LOCAL-1 fixtures, LOCAL-2..6, and PRE-PROD-1 entry points are complete.'
 \else
   \echo 'Restore check failed.'
   do $$ begin raise exception 'Restore check failed.'; end $$;

@@ -1210,7 +1210,7 @@ Todos os itens começam em `TODO`. `Gate` é a evidência mínima para fechament
 
 | ID | Descrição | Categoria | Necessidade | Dependência | Gate | Fase | Status |
 |---|---|---|---|---|---|---|---|
-| PPM-001 | Privacy/PII técnico | Privacy | Mapear e limitar dados pessoais | contratos atuais | checklist 31.3 aprovado e testado | PP-1 | TODO |
+| PPM-001 | Privacy/PII técnico | Privacy | Mapear e limitar dados pessoais | contratos atuais | checklist 31.3 aprovado e testado | PP-1 | DONE |
 | PPM-002 | Review legal/externo | Privacy | Decidir requisitos não técnicos sem inventá-los | PPM-001 | decisão externa registrada | PP-10 | TODO |
 | PPM-003 | Domínio e região | Infrastructure | Fixar origem, latência e residência operacional | decisão comercial | domínio/região aprovados | PP-2 | TODO |
 | PPM-004 | Provisionar host | Infrastructure | Criar o target isolado | PP-003, autorização Cloud | inventário e ownership verificados | PP-6 | TODO |
@@ -1221,7 +1221,7 @@ Todos os itens começam em `TODO`. `Gate` é a evidência mínima para fechament
 | PPM-009 | CORS/APP_ORIGIN PROD | Application security | Fixar browser origin | PPM-003/007 | origins permitida/negada testadas | PP-8 | TODO |
 | PPM-010 | Security headers | Application security | Endurecer respostas públicas | PPM-007 | header scan aprovado | PP-1/8 | TODO |
 | PPM-011 | Secrets PROD | Security | Isolar credentials e chaves | PPM-004 | scan, permissions e owners aprovados | PP-7 | TODO |
-| PPM-012 | Login limiter persistente | Application security | Sobreviver restart/múltiplos processos | PostgreSQL hardened | teste real entre processos | PP-1 | TODO |
+| PPM-012 | Login limiter persistente | Application security | Sobreviver restart/múltiplos processos | PostgreSQL hardened | teste real entre processos | PP-1 | DONE |
 | PPM-013 | Session cleanup | Maintenance | Limitar retenção de sessões | scheduler | job, métricas e falha testados | PP-3/7 | TODO |
 | PPM-014 | Order limiter cleanup | Maintenance | Limitar crescimento de buckets | scheduler | job e janela expirada testados | PP-3/7 | TODO |
 | PPM-015 | Backup automation | Recovery | Cumprir RPO aprovado | host/DB | execução agendada e alertada | PP-3/7 | TODO |
@@ -1500,4 +1500,31 @@ Future Online Store:
 STORE-ONLY / AFTER CATALOG v1.0.0
 ```
 
-**Próximo passo:** `PRE-PROD-1 — APPLICATION SECURITY CLOSURE`.
+## 2026-09-15 — PRE-PROD-1 application security closure
+
+Resultado de implementação: `ENVIRONMENT VERIFICATION GAP` somente para o smoke humano/browser e o scan no deployment futuro; nenhum recurso Cloud foi criado.
+
+Registry executado nesta fase:
+
+- `PPM-001` — technical privacy/PII application review concluída e testada; review legal/externa permanece `PPM-002`;
+- `PPM-012` — login limiter PostgreSQL persistente concluído, com HMAC dedicado, privilégios EXECUTE-only, concorrência atômica e prova entre PIDs distintos;
+- `PPM-010` — application headers do Fastify concluídos; o item permanece aberto no registry até `PPM-007` e o header scan de `PP-8`, incluindo TLS/HSTS e static frontend boundary.
+
+Baseline novo:
+
+- migration `140_preprod1_login_security.sql` em bootstrap limpo;
+- API unit `37/37` e integration `6/6` (PIDs `30464` e `49344` na prova de process replacement);
+- suites frontend `424/424`, SQL LOCAL/PRE-PROD-1, concorrência, dump/restore, catalog validation, build e lint aprovados;
+- audits frontend e API: zero vulnerabilidades reportadas.
+
+Decisões de escopo e riscos restantes:
+
+- limiter de login não possui fallback em memória e falha como `AUTH_UNAVAILABLE` quando PostgreSQL está indisponível;
+- e-mail normalizado gera somente HMAC-SHA-256 com `AUTH_ABUSE_HMAC_SECRET`; raw email não entra na tabela;
+- nenhum IP limiter ou `trustProxy`; dependem da topologia de proxy;
+- HSTS e CSP do frontend não foram antecipados; pertencem ao proxy/deployment;
+- cleanup do novo limiter não foi criado porque maintenance/scheduling permanece em `PPM-013/014` (`PP-3/7`);
+- backups contêm PII; criptografia, acesso, retenção e destruição permanecem gates `PPM-015..018`;
+- browser smoke mínimo permanece pendente como verificação de ambiente.
+
+**Próximo passo proposto:** `PRE-PROD-2 — Infrastructure design e runbooks` (não iniciado).

@@ -78,6 +78,7 @@ export function loadApiConfig(env = process.env) {
     loginLimitPerEmail: boundedInteger(env, 'LOGIN_LIMIT_PER_EMAIL', 5, 1, 100),
     loginLimitGlobal: boundedInteger(env, 'LOGIN_LIMIT_GLOBAL', 50, 1, 10_000),
     loginWindowSeconds: boundedInteger(env, 'LOGIN_WINDOW_SECONDS', 900, 10, 86_400),
+    authAbuseHmacSecret: required(env, 'AUTH_ABUSE_HMAC_SECRET'),
     turnstileSecretKey: required(env, 'TURNSTILE_SECRET_KEY'),
     turnstileExpectedHostname: required(env, 'TURNSTILE_EXPECTED_HOSTNAME'),
     turnstileExpectedAction: required(env, 'TURNSTILE_EXPECTED_ACTION'),
@@ -93,6 +94,12 @@ export function loadApiConfig(env = process.env) {
   }
   if (config.orderAbuseHmacSecret.length < 32) {
     throw new ApiConfigError('INVALID_ORDER_ABUSE_HMAC_SECRET', 'ORDER_ABUSE_HMAC_SECRET must contain at least 32 characters.')
+  }
+  if (config.authAbuseHmacSecret.length < 32) {
+    throw new ApiConfigError('INVALID_AUTH_ABUSE_HMAC_SECRET', 'AUTH_ABUSE_HMAC_SECRET must contain at least 32 characters.')
+  }
+  if ([config.orderAbuseHmacSecret, config.turnstileSecretKey].includes(config.authAbuseHmacSecret)) {
+    throw new ApiConfigError('REUSED_AUTH_ABUSE_HMAC_SECRET', 'AUTH_ABUSE_HMAC_SECRET must be dedicated to authentication abuse protection.')
   }
   if (config.nodeEnv === 'production' && !config.appOrigin.startsWith('https://')) {
     throw new ApiConfigError('INSECURE_APP_ORIGIN', 'Production APP_ORIGIN must use HTTPS.')

@@ -12,3 +12,4 @@
 \ir migrations/110_local_admin_catalog.sql
 \ir migrations/120_local_public_order_protection.sql
 \ir migrations/130_local_admin_orders.sql
+\ir migrations/140_preprod1_login_security.sql

@@ -11,6 +11,7 @@ const valid = {
   TURNSTILE_EXPECTED_HOSTNAME: '127.0.0.1',
   TURNSTILE_EXPECTED_ACTION: 'checkout',
   ORDER_ABUSE_HMAC_SECRET: 'local-test-secret-with-32-characters-minimum',
+  AUTH_ABUSE_HMAC_SECRET: 'different-auth-secret-with-32-characters-minimum',
 }
 
 test('config parses explicit safe values and timeout defaults', () => {
@@ -26,11 +27,17 @@ test('config parses explicit safe values and timeout defaults', () => {
 test('config fails closed without provider or HMAC secrets', () => {
   assert.throws(() => loadApiConfig({ ...valid, TURNSTILE_SECRET_KEY: '' }), /TURNSTILE_SECRET_KEY/)
   assert.throws(() => loadApiConfig({ ...valid, ORDER_ABUSE_HMAC_SECRET: 'short' }), /at least 32/)
+  assert.throws(() => loadApiConfig({ ...valid, AUTH_ABUSE_HMAC_SECRET: '' }), /AUTH_ABUSE_HMAC_SECRET/)
+  assert.throws(() => loadApiConfig({ ...valid, AUTH_ABUSE_HMAC_SECRET: 'short' }), /at least 32/)
+  assert.throws(() => loadApiConfig({ ...valid, AUTH_ABUSE_HMAC_SECRET: valid.ORDER_ABUSE_HMAC_SECRET }), /dedicated/)
+  assert.throws(() => loadApiConfig({ ...valid, AUTH_ABUSE_HMAC_SECRET: valid.TURNSTILE_SECRET_KEY }), /dedicated/)
+  assert.throws(() => loadApiConfig({ ...valid, AUTH_ABUSE_HMAC_SECRET: '', VITE_AUTH_ABUSE_HMAC_SECRET: valid.AUTH_ABUSE_HMAC_SECRET }), /AUTH_ABUSE_HMAC_SECRET/)
 })
 
 test('config rejects missing DB URL and origin with path', () => {
   assert.throws(() => loadApiConfig({ ...valid, DATABASE_URL: '' }), ApiConfigError)
   assert.throws(() => loadApiConfig({ ...valid, APP_ORIGIN: 'http://localhost:5173/path' }), ApiConfigError)
+  assert.throws(() => loadApiConfig({ ...valid, APP_ORIGIN: '*' }), ApiConfigError)
 })
 
 test('config rejects unsafe production origin and inconsistent session lifetime', () => {

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import argon2 from 'argon2'
 import { ApiError } from './errors.js'
 
@@ -34,32 +34,24 @@ function publicSession(row, csrfToken = null) {
   }
 }
 
-export function createLoginLimiter(config, now = () => Date.now()) {
-  const attempts = new Map()
-  const windowMs = config.loginWindowSeconds * 1000
-  const take = (key, limit) => {
-    const timestamp = now()
-    if (attempts.size > 10_000) {
-      for (const [attemptKey, attempt] of attempts) {
-        if (attempt.resetAt <= timestamp) attempts.delete(attemptKey)
-      }
-    }
-    const current = attempts.get(key)
-    const next = !current || current.resetAt <= timestamp
-      ? { count: 1, resetAt: timestamp + windowMs }
-      : { ...current, count: current.count + 1 }
-    attempts.set(key, next)
-    return next.count <= limit
-  }
+export function createLoginLimiter({ database, config }) {
   return {
-    allow(email) {
-      const emailKey = `email:${digest(email).toString('hex')}`
-      return take('global', config.loginLimitGlobal) && take(emailKey, config.loginLimitPerEmail)
+    async allow(normalizedEmail) {
+      const identifierBucket = createHmac('sha256', config.authAbuseHmacSecret)
+        .update(normalizedEmail)
+        .digest()
+      const result = await database.query(
+        'select api.preprod1_admin_login_rate_limit_take($1::bytea,$2::integer,$3::integer,$4::integer) as allowed',
+        [identifierBucket, config.loginLimitGlobal, config.loginLimitPerEmail, config.loginWindowSeconds],
+      )
+      const allowed = result.rows?.[0]?.allowed
+      if (typeof allowed !== 'boolean') throw new Error('Malformed login limiter result.')
+      return allowed
     },
   }
 }
 
-export function createAuthService({ database, config, limiter = createLoginLimiter(config) }) {
+export function createAuthService({ database, config, limiter = createLoginLimiter({ database, config }) }) {
   const cookieName = config.nodeEnv === 'production' ? COOKIE_PRODUCTION : COOKIE_LOCAL
   const sessionCookie = (token, maxAge) => [
     `${cookieName}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Strict',
@@ -114,7 +106,13 @@ export function createAuthService({ database, config, limiter = createLoginLimit
       if (!email || !password) {
         throw new ApiError('INVALID_CREDENTIALS', 'business', 401, 'Credenciais invÃ¡lidas.')
       }
-      if (!limiter.allow(email)) throw new ApiError('AUTH_RATE_LIMITED', 'business', 429, 'Muitas tentativas. Tente novamente mais tarde.')
+      let allowed
+      try {
+        allowed = await limiter.allow(email)
+      } catch {
+        throw new ApiError('AUTH_UNAVAILABLE', 'transport', 503, 'AutenticaÃƒÂ§ÃƒÂ£o temporariamente indisponÃƒÂ­vel.')
+      }
+      if (!allowed) throw new ApiError('AUTH_RATE_LIMITED', 'business', 429, 'Muitas tentativas. Tente novamente mais tarde.')
       const lookup = await database.query('select api.local_admin_login_lookup($1::text) as identity', [email])
       const identity = lookup.rows?.[0]?.identity ?? null
       const hash = identity?.passwordHash ?? await DUMMY_HASH_PROMISE

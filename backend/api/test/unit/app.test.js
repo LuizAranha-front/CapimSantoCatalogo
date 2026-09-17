@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../../src/app.js'
 import { createCatalogRepository, CATALOG_QUERY } from '../../src/catalogRepository.js'
+import { ApiError } from '../../src/errors.js'
 
 const config = {
   databaseUrl: 'postgresql://unused:unused@127.0.0.1:1/unused',
@@ -49,6 +50,12 @@ test('GET /health reports process liveness without querying DB', async () => {
   assert.equal(response.statusCode, 200)
   assert.deepEqual(response.json(), { status: 'ok' })
   assert.equal(calls, 0)
+  assert.equal(response.headers['x-content-type-options'], 'nosniff')
+  assert.equal(response.headers['x-frame-options'], 'DENY')
+  assert.equal(response.headers['referrer-policy'], 'no-referrer')
+  assert.equal(response.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()')
+  assert.equal(response.headers['cross-origin-resource-policy'], 'same-origin')
+  assert.equal(response.headers['strict-transport-security'], undefined)
   await app.close()
 })
 
@@ -161,6 +168,8 @@ test('admin session routes delegate login, recovery and logout without exposing 
   assert.doesNotMatch(login.body, /opaque|sessionToken/)
   assert.equal(recovery.statusCode, 200)
   assert.equal(logout.statusCode, 200)
+  assert.equal(login.headers['cache-control'], 'no-store')
+  assert.equal(recovery.headers['cache-control'], 'no-store')
   await app.close()
 })
 
@@ -175,6 +184,40 @@ test('credentialed CORS preflight explicitly permits auth writes', async () => {
   assert.equal(response.headers['access-control-allow-credentials'], 'true')
   assert.match(response.headers['access-control-allow-methods'], /POST/)
   assert.match(response.headers['access-control-allow-methods'], /DELETE/)
+  await app.close()
+})
+
+test('authentication errors and logs do not expose credentials or PII', async () => {
+  let logs = ''
+  const cases = [
+    ['valid-private@example.test', 'valid-private-password', null],
+    ['invalid-private@example.test', 'invalid-private-password', new ApiError('INVALID_CREDENTIALS', 'business', 401, 'Credenciais invÃ¡lidas.')],
+    ['limited-private@example.test', 'limited-private-password', new ApiError('AUTH_RATE_LIMITED', 'business', 429, 'Muitas tentativas.')],
+    ['unavailable-private@example.test', 'unavailable-private-password', new ApiError('AUTH_UNAVAILABLE', 'transport', 503, 'AutenticaÃ§Ã£o temporariamente indisponÃ­vel.')],
+  ]
+  const app = await buildApp({
+    config,
+    database: database(),
+    catalogRepository: { loadCatalog: async () => ({ categories: [], products: [] }) },
+    authService: {
+      login: async (request, reply) => {
+        const scenario = cases.find(([email]) => email === request.body.email)
+        if (scenario[2]) throw scenario[2]
+        reply.header('Set-Cookie', ['capim_admin_session=private-session-token; HttpOnly', 'capim_admin_csrf=private-csrf-token'])
+        return { authenticated: true, user: { id: 'artificial-id', email: scenario[0] }, csrfToken: 'private-csrf-token' }
+      },
+      recover() {}, logout() {},
+    },
+    logger: { level: 'info', stream: { write(chunk) { logs += chunk } } },
+  })
+  for (const [email, password, error] of cases) {
+    const response = await app.inject({ method: 'POST', url: '/api/admin/session', headers: { origin: config.appOrigin }, payload: { email, password } })
+    assert.equal(response.statusCode, error?.statusCode ?? 200)
+  }
+  assert.doesNotMatch(logs, /valid-private|invalid-private|limited-private|unavailable-private|private-password|private-session|private-csrf|cookie|authorization|auth-only-secret/i)
+  assert.match(logs, /AUTH_UNAVAILABLE/)
+  assert.match(logs, /INVALID_CREDENTIALS/)
+  assert.match(logs, /AUTH_RATE_LIMITED/)
   await app.close()
 })
 

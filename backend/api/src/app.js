@@ -40,6 +40,18 @@ export async function buildApp(options) {
     strictPreflight: true,
   })
 
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff')
+    reply.header('X-Frame-Options', 'DENY')
+    reply.header('Referrer-Policy', 'no-referrer')
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    reply.header('Cross-Origin-Resource-Policy', 'same-origin')
+    if (request.routeOptions?.url?.startsWith('/api/admin/')) {
+      reply.header('Cache-Control', 'no-store')
+    }
+    return payload
+  })
+
   app.addHook('onResponse', async (request, reply) => {
     request.log.info({
       requestId: request.id,
