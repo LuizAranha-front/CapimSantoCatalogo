@@ -1232,9 +1232,9 @@ Todos os itens começam em `TODO`. `Gate` é a evidência mínima para fechament
 | PPM-020 | Monitoring | Observability | Detectar CPU/RAM/disco/DB/API | PPM-004 | dashboards e probes ativos | PP-4/7 | DESIGN COMPLETE / OPERATIONAL GATE TODO |
 | PPM-021 | Alerting | Observability | Acionar operador | PPM-020 | alertas sintéticos recebidos | PP-4/7 | DESIGN COMPLETE / PROVIDER+DELIVERY GATE TODO |
 | PPM-022 | Log rotation/retention | Privacy/operations | Evitar PII e disco cheio | PPM-004 | rotação, limite e scan PII | PP-4/7 | DESIGN COMPLETE / HOST+PRIVACY GATE TODO |
-| PPM-023 | Deployment controlado | Delivery | Releases repetíveis e auditáveis | runbook/CI | tag → deploy → smoke comprovado | PP-5/8 | TODO |
-| PPM-024 | Migration procedure | Database | Aplicar SQL uma vez com owner isolado | backup/deploy | rehearsal em restore fresh | PP-5/9 | TODO |
-| PPM-025 | Rollback | Recovery | Reverter frontend/API e tratar DB | PPM-023/024 | ensaio e abort criteria aprovados | PP-5/10 | TODO |
+| PPM-023 | Deployment controlado | Delivery | Releases repetíveis e auditáveis | runbook/CI | tag → deploy → smoke comprovado | PP-5/8 | DESIGN COMPLETE / PIPELINE+DEPLOY+SMOKE GATE TODO |
+| PPM-024 | Migration procedure | Database | Aplicar SQL uma vez com owner isolado | backup/deploy | rehearsal em restore fresh | PP-5/9 | DESIGN COMPLETE / REHEARSAL GATE TODO |
+| PPM-025 | Rollback | Recovery | Reverter frontend/API e tratar DB | PPM-023/024 | ensaio e abort criteria aprovados | PP-5/10 | DESIGN COMPLETE / ROLLBACK REHEARSAL+ABORT GATE TODO |
 | PPM-026 | Data migration | Data | Levar dados autorizados e reconciliados | host hardened/privacy | contagens e invariantes aprovadas | PP-9/11 | TODO |
 | PPM-027 | Admin bootstrap | Auth | Criar primeira credential sem reutilizar hash | host hardened/secrets | login/rotate/revoke testados | PP-7/9 | TODO |
 | PPM-028 | Turnstile PROD | Abuse protection | Bloquear abuso com chaves reais | domínio/origin | success/failure/hostname/action | PP-8 | TODO |
@@ -1595,4 +1595,27 @@ Registry:
 
 Decisões pendentes: provider/canal de alertas, uso futuro do DigitalOcean Monitoring agent, thresholds calibrados, byte caps e retenções aprovadas, necessidade/vendor de central logging e instrumentação futura de pool/application metrics. Supabase continua `ACTIVE LEGACY`, Beta bloqueado e nenhuma infraestrutura PROD existe.
 
-**Próximo passo proposto:** `PRE-PROD-5 — Deployment/migration/rollback design` (não iniciado).
+## 2026-09-16 — PRE-PROD-5 deployment, migration and rollback design
+
+Resultado: `ENVIRONMENT/DECISION GAP`, com desenho/runbooks concluídos e zero mutação Cloud, Supabase ou dados PROD.
+
+Entregas:
+
+- source of truth commit/tag, release manifest, CI gates, artefatos separados e integridade;
+- flows de App Platform e release atômica da API, configuração, smoke, observation e rollback compatível;
+- autoridade owner isolada, ledger de migrations, preflight, rehearsal, transaction/locking e expand/contract;
+- mapeamento Supabase→schema próprio, classificação, transformação, IDs/sequences, centavos/inventory, PII e reconciliação;
+- initial copy/final migration, requisito de write freeze, ordem de cutover e abort criteria;
+- boundary após o primeiro write no target, lifecycle do Supabase, retirement e evidências sem PII;
+- decisões de entrada do PRE-PROD-6 explicitadas sem escolhê-las.
+
+Registry:
+
+- `PPM-023`: design concluído; pipeline, tag/deploy/smoke reais permanecem abertos;
+- `PPM-024`: design concluído; ledger/runner PROD e rehearsal em fresh/restore permanecem abertos;
+- `PPM-025`: design concluído; rollback rehearsal e aprovação operacional dos abort criteria permanecem abertos;
+- itens de dados, admin bootstrap, frontend/PROD smoke, observation e retirement não foram antecipados.
+
+Decisões pendentes: `REGION`, `DOMAIN`, provisioning size, Node major PROD, Cloud ownership/billing/access, `BACKUP PROVIDER` antes de PRE-PROD-6, aprovação RPO/RTO/cadência/retenção/key custody, e timing/provider de alert delivery. Maintenance/write freeze é requisito de implementação antes do cutover. Supabase continua `ACTIVE LEGACY`, Beta bloqueado e nenhuma infraestrutura PROD existe.
+
+**Próximo passo proposto:** resolver formalmente o entry gate do PRE-PROD-6; qualquer provisionamento exige nova autorização explícita de Cloud mutation. PRE-PROD-6 não foi iniciado.
