@@ -1222,12 +1222,12 @@ Todos os itens começam em `TODO`. `Gate` é a evidência mínima para fechament
 | PPM-010 | Security headers | Application security | Endurecer respostas públicas | PPM-007 | header scan aprovado | PP-1/8 | TODO |
 | PPM-011 | Secrets PROD | Security | Isolar credentials e chaves | PPM-004 | scan, permissions e owners aprovados | PP-7 | TODO |
 | PPM-012 | Login limiter persistente | Application security | Sobreviver restart/múltiplos processos | PostgreSQL hardened | teste real entre processos | PP-1 | DONE |
-| PPM-013 | Session cleanup | Maintenance | Limitar retenção de sessões | scheduler | job, métricas e falha testados | PP-3/7 | TODO |
-| PPM-014 | Order limiter cleanup | Maintenance | Limitar crescimento de buckets | scheduler | job e janela expirada testados | PP-3/7 | TODO |
-| PPM-015 | Backup automation | Recovery | Cumprir RPO aprovado | host/DB | execução agendada e alertada | PP-3/7 | TODO |
-| PPM-016 | Backup encryption | Recovery | Proteger PII fora do banco | secrets | restore exige chave autorizada | PP-3 | TODO |
-| PPM-017 | Backup offsite | Recovery | Sobreviver perda do Droplet | PPM-015/016 | cópia fora do host verificada | PP-3/7 | TODO |
-| PPM-018 | Restore drill | Recovery | Provar backup utilizável | PPM-015..017 | API opera contra restore fresh | PP-3/10 | TODO |
+| PPM-013 | Session cleanup | Maintenance | Limitar retenção de sessões | scheduler | job, métricas e falha testados | PP-3/7 | DESIGN COMPLETE / OPERATIONAL GATE TODO |
+| PPM-014 | Order limiter cleanup | Maintenance | Limitar crescimento de buckets | scheduler | job e janela expirada testados | PP-3/7 | DESIGN COMPLETE / OPERATIONAL GATE TODO |
+| PPM-015 | Backup automation | Recovery | Cumprir RPO aprovado | host/DB | execução agendada e alertada | PP-3/7 | DESIGN COMPLETE / OPERATIONAL GATE TODO |
+| PPM-016 | Backup encryption | Recovery | Proteger PII fora do banco | secrets | restore exige chave autorizada | PP-3 | DESIGN COMPLETE / KEY+RESTORE GATE TODO |
+| PPM-017 | Backup offsite | Recovery | Sobreviver perda do Droplet | PPM-015/016 | cópia fora do host verificada | PP-3/7 | DESIGN COMPLETE / PROVISIONING GATE TODO |
+| PPM-018 | Restore drill | Recovery | Provar backup utilizável | PPM-015..017 | API opera contra restore fresh | PP-3/10 | DESIGN COMPLETE / RESTORE GATE TODO |
 | PPM-019 | Process supervision | Operations | Restart controlado de Caddy/API/DB | PPM-004 | kill/reboot recovery testado | PP-2/7 | DESIGN COMPLETE / HOST GATE TODO |
 | PPM-020 | Monitoring | Observability | Detectar CPU/RAM/disco/DB/API | PPM-004 | dashboards e probes ativos | PP-4/7 | TODO |
 | PPM-021 | Alerting | Observability | Acionar operador | PPM-020 | alertas sintéticos recebidos | PP-4/7 | TODO |
@@ -1549,4 +1549,27 @@ Registry:
 
 Decisões pendentes: domínio canônico, região, confirmação do tamanho antes da criação Cloud, critérios detalhados de backup em PRE-PROD-3 e posterior verificação no host. Beta continua bloqueado; nenhuma infraestrutura PROD existe.
 
-**Próximo passo proposto:** `PRE-PROD-3 — Backup/recovery production design` (não iniciado).
+## 2026-09-16 — PRE-PROD-3 backup and recovery production design
+
+Resultado: `ENVIRONMENT/DECISION GAP`, com desenho e runbooks concluídos e zero mutação Cloud.
+
+Entregas:
+
+- arquitetura de dump lógico, lock, staging, criptografia client-side, upload offsite e sucesso atômico;
+- conteúdo recuperável, idempotência, sessões/limiters e reconstrução de roles/globals definidos;
+- identidade de backup, split de upload/download/decrypt e política candidata de retenção/imutabilidade;
+- manifest/checksum seguro, observability contract, classes de restore e fallback para artefato anterior;
+- monthly restore drill candidato, host-loss recovery, secret/HMAC recovery e ownership funcional;
+- cleanup de sessões e limiter buckets desenhado sem antecipar scheduler/primitive;
+- privacy boundary preservado para PII em backups e drills.
+
+Registry `PPM-013..018`: design concluído; todos permanecem abertos para seus respectivos provisioning, key, job, monitoring e restore gates reais. Nenhum item dependente de infraestrutura foi marcado `DONE`.
+
+Decisões pendentes:
+
+- `RPO 1h` e `RTO 4h` continuam candidatos, não SLA; agenda exatamente horária não oferece margem suficiente para formalizar RPO 1h;
+- `BACKUP PROVIDER DECISION REQUIRED BEFORE PRE-PROD-6`;
+- frequência/retention finais, provider, região/failure domain, immutability e secret custody exigem aprovação;
+- Supabase continua `ACTIVE LEGACY`, Beta bloqueado e nenhuma infraestrutura PROD existe.
+
+**Próximo passo proposto:** `PRE-PROD-4 — Observability/logging design` (não iniciado).
