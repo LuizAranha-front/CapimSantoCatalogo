@@ -1619,3 +1619,13 @@ Registry:
 Decisões pendentes: `REGION`, `DOMAIN`, provisioning size, Node major PROD, Cloud ownership/billing/access, `BACKUP PROVIDER` antes de PRE-PROD-6, aprovação RPO/RTO/cadência/retenção/key custody, e timing/provider de alert delivery. Maintenance/write freeze é requisito de implementação antes do cutover. Supabase continua `ACTIVE LEGACY`, Beta bloqueado e nenhuma infraestrutura PROD existe.
 
 **Próximo passo proposto:** resolver formalmente o entry gate do PRE-PROD-6; qualquer provisionamento exige nova autorização explícita de Cloud mutation. PRE-PROD-6 não foi iniciado.
+
+## 2026-09-16 — PRE-PROD-5.5 PRE-PROD-6 entry gate decisions
+
+Resultado: `READY FOR USER DECISIONS`. O checklist factual está em `docs/PREPROD6_ENTRY_GATE.md`; nenhuma recomendação técnica foi tratada como aprovação humana e houve zero Cloud/DNS/Supabase/PROD mutation.
+
+Fechado tecnicamente: `NODE_MAJOR_TARGET=24`; App Platform Static Site permanece apropriado; alert delivery provider não bloqueia criação isolada no PRE-PROD-6, mas deve ser escolhido/configurado em PRE-PROD-7 e estar operacional antes de PRE-PROD-8/public traffic.
+
+Entry gate ainda aberto: região/latência e availability, size/price, backup provider/failure domain/deletion protection, aprovação RPO/RTO/cadence/retention, Cloud ownership/recovery/MFA, billing acceptance e administrative access. `DOMAIN` pode ficar time-bounded somente durante provisioning isolado sem origin/TLS/Turnstile/DNS definitivos; deve fechar antes da configuração PROD.
+
+PRE-PROD-6 continua não autorizado e não iniciado. Supabase permanece `ACTIVE LEGACY`; Beta continua bloqueado; nenhuma infraestrutura PROD existe.
