@@ -1229,9 +1229,9 @@ Todos os itens começam em `TODO`. `Gate` é a evidência mínima para fechament
 | PPM-017 | Backup offsite | Recovery | Sobreviver perda do Droplet | PPM-015/016 | cópia fora do host verificada | PP-3/7 | DESIGN COMPLETE / PROVISIONING GATE TODO |
 | PPM-018 | Restore drill | Recovery | Provar backup utilizável | PPM-015..017 | API opera contra restore fresh | PP-3/10 | DESIGN COMPLETE / RESTORE GATE TODO |
 | PPM-019 | Process supervision | Operations | Restart controlado de Caddy/API/DB | PPM-004 | kill/reboot recovery testado | PP-2/7 | DESIGN COMPLETE / HOST GATE TODO |
-| PPM-020 | Monitoring | Observability | Detectar CPU/RAM/disco/DB/API | PPM-004 | dashboards e probes ativos | PP-4/7 | TODO |
-| PPM-021 | Alerting | Observability | Acionar operador | PPM-020 | alertas sintéticos recebidos | PP-4/7 | TODO |
-| PPM-022 | Log rotation/retention | Privacy/operations | Evitar PII e disco cheio | PPM-004 | rotação, limite e scan PII | PP-4/7 | TODO |
+| PPM-020 | Monitoring | Observability | Detectar CPU/RAM/disco/DB/API | PPM-004 | dashboards e probes ativos | PP-4/7 | DESIGN COMPLETE / OPERATIONAL GATE TODO |
+| PPM-021 | Alerting | Observability | Acionar operador | PPM-020 | alertas sintéticos recebidos | PP-4/7 | DESIGN COMPLETE / PROVIDER+DELIVERY GATE TODO |
+| PPM-022 | Log rotation/retention | Privacy/operations | Evitar PII e disco cheio | PPM-004 | rotação, limite e scan PII | PP-4/7 | DESIGN COMPLETE / HOST+PRIVACY GATE TODO |
 | PPM-023 | Deployment controlado | Delivery | Releases repetíveis e auditáveis | runbook/CI | tag → deploy → smoke comprovado | PP-5/8 | TODO |
 | PPM-024 | Migration procedure | Database | Aplicar SQL uma vez com owner isolado | backup/deploy | rehearsal em restore fresh | PP-5/9 | TODO |
 | PPM-025 | Rollback | Recovery | Reverter frontend/API e tratar DB | PPM-023/024 | ensaio e abort criteria aprovados | PP-5/10 | TODO |
@@ -1572,4 +1572,27 @@ Decisões pendentes:
 - frequência/retention finais, provider, região/failure domain, immutability e secret custody exigem aprovação;
 - Supabase continua `ACTIVE LEGACY`, Beta bloqueado e nenhuma infraestrutura PROD existe.
 
-**Próximo passo proposto:** `PRE-PROD-4 — Observability/logging design` (não iniciado).
+## 2026-09-16 — PRE-PROD-4 observability and logging design
+
+Resultado: `ENVIRONMENT/DECISION GAP`, com desenho/runbook concluídos e zero mutação Cloud.
+
+Entregas:
+
+- modelo separado de infrastructure, application, database, security, backup e external-dependency signals;
+- contratos distintos de `/health`, `/ready`, probes externos, host/disco, Fastify/Caddy/PostgreSQL/pool e HTTP metrics;
+- security/Turnstile/backup/restore-drill aggregates sem identificadores ou PII;
+- RPO alert logic, severidades, deduplicação, maintenance suppression e same-Droplet correlation;
+- dashboard mínimo, daily action view, incident triggers e runbook links;
+- fontes, campos, stack traces, rotation, retenção candidata, privacy scan e central logging evolution;
+- gates futuros para probes, restart/recovery, disk, backup, rate limits, Turnstile e monitoring failure.
+
+Registry:
+
+- `PPM-020`: design concluído; provider agent, probes, dashboard, calibration e host tests permanecem abertos;
+- `PPM-021`: alert policy concluída; `ALERT DELIVERY PROVIDER — DECISION REQUIRED`, políticas e synthetic delivery permanecem abertos;
+- `PPM-022`: fontes/privacy/rotation/retention concluídas; limites reais, rotação e scan PII no host permanecem abertos;
+- nenhum item dependente de infraestrutura foi marcado `DONE`.
+
+Decisões pendentes: provider/canal de alertas, uso futuro do DigitalOcean Monitoring agent, thresholds calibrados, byte caps e retenções aprovadas, necessidade/vendor de central logging e instrumentação futura de pool/application metrics. Supabase continua `ACTIVE LEGACY`, Beta bloqueado e nenhuma infraestrutura PROD existe.
+
+**Próximo passo proposto:** `PRE-PROD-5 — Deployment/migration/rollback design` (não iniciado).
