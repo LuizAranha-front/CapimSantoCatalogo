@@ -294,6 +294,17 @@ Runtime smoke: PASS
 
 # 7. Plano para Beta e versão final do Catálogo
 
+## Trilha obrigatória BETA ANALYTICS
+
+Autorização BETA-ANALYTICS-1 adiciona analytics ao escopo do Beta. **PRE-PROD-5.7 = paused pending analytics track**; retomar somente após BETA-ANALYTICS-4. Beta público continua bloqueado; Supabase ACTIVE LEGACY preservado, sem infraestrutura PROD provisionada.
+
+- [x] **BETA-ANALYTICS-1 — anonymous visit foundation — PASS IMPLEMENTATION após FIX1**: implementação e regressões locais aprovadas; audits frontend/backend com zero vulnerabilidades. Contratos em [BETA_ANALYTICS_DESIGN.md](BETA_ANALYTICS_DESIGN.md); evidências em [BETA_ANALYTICS_1_REPORT.md](BETA_ANALYTICS_1_REPORT.md). Uso real posterior continua obrigatório na fase 4 antes do feature freeze.
+- [ ] **BETA-ANALYTICS-2 — checkout funnel**: início/tentativa anônima, conclusão comprovada server-side e abandono derivado após 24h sem pedido criado. Não iniciado.
+- [ ] **BETA-ANALYTICS-3 — admin analytics UI**: visitas/visitantes aproximados, Hoje/7 dias/30 dias e métricas de checkout; boundaries America/Fortaleza. Não iniciado.
+- [ ] **BETA-ANALYTICS-4 — regression/real-use validation**: privacidade/retention, pollution/abuse, regressões e rodada posterior de uso real. Não iniciado.
+
+Uma feature nova do Beta exige rodada subsequente de uso/regressão antes de integrar o feature freeze v1.0.0. Legal/consent/DNT e retenção raw permanecem decisões anteriores ao Beta; não há autorização Cloud, DNS, PROD, deploy ou migração de dados reais nesta trilha local.
+
 # Beta 0 — Release Readiness
 
 Status:
@@ -1639,3 +1650,25 @@ Evidência: PostgreSQL+Fastify limitados a 896 MiB e 1 CPU-equivalente; Argon2 a
 Tuning/gates: configurações conservadoras de PostgreSQL, pool 5, Node old-space limitado, swap apenas protetivo, monitoring e resize criteria. Restart de PostgreSQL encerrou Fastify por erro de pool; restart supervisionado recuperou `/ready`, mas o comportamento deve ser corrigido ou aceito/provado com systemd antes de tráfego.
 
 Decisão humana registrada: `MONTHLY BUDGET TARGET = US$10`. Preço oficial consultado do Basic 1 GiB: US$6/mês; o custo completo com backup/domínio/alertas ainda não cabe comprovadamente no target. Size continua candidato, não provisionamento aprovado. Entry gate PRE-PROD-6 permanece aberto e a fase não foi iniciada.
+
+## 2026-10-14 — BETA-ANALYTICS-1 anonymous visit foundation
+
+Resultado: `ENVIRONMENT VERIFICATION GAP` exclusivamente nos audits de dependências, cuja consulta externa foi bloqueada pela revisão automática e aguarda autorização específica. Implementados sessão de 30 minutos, IDs aleatórios, HMAC dedicado, endpoint HTTP estrito e persistência privada EXECUTE-only/idempotente. Supabase permanece ACTIVE LEGACY e não registra analytics.
+
+Evidências: frontend 434/434, API unit 43/43, integration sequencial 7/7, sete suítes SQL locais, bootstrap vazio isolado, dump/restore e smoke de 100 POSTs com limites combinados 896 MiB/1 CPU passaram. Build, lint, validate:catalog e diff check passaram; avisos de import dinâmico e interferência entre fixtures de integration paralelas estão no relatório. Nenhum commit ou deploy.
+
+PRE-PROD-5.7 pausado até BETA-ANALYTICS-4; fases 2–4 não iniciadas. Legal/consent/DNT, retenção raw e pollution/abuse devem fechar antes do Beta. Feature nova exige rodada posterior de uso real antes do feature freeze. [Relatório completo](BETA_ANALYTICS_1_REPORT.md).
+
+### 2026-10-14 — complemento: audits autorizados
+
+O bloqueio de rede foi resolvido por autorização explícita restrita ao registry.npmjs.org e metadados necessários ao npm audit. Resultado: frontend com 1 vulnerabilidade alta (source-map-js); backend com 1 alta (fastify) e 1 moderada (fast-uri). Classificação atual: `REGRESSION FOUND` por reprovação do gate de dependências, sem atribuir a introdução dos achados à feature. Não promover a `PASS IMPLEMENTATION`.
+
+Nenhum audit fix, install/update ou alteração de manifests/lockfiles nesta etapa; o script test:analytics preexistente no diff de package.json foi preservado. Git status e diff check conferidos. Remediação depende de nova autorização; BETA-ANALYTICS-2 não iniciado, Beta bloqueado, sem commit/push ou mutação Cloud/Supabase/DNS.
+
+### 2026-10-14 — BETA-ANALYTICS-1-FIX1 dependency security remediation
+
+Resultado: **PASS IMPLEMENTATION**, substituindo REGRESSION FOUND após autorização específica de updates mínimos. source-map-js 1.2.1→1.2.2; Fastify 5.12.1→5.12.5; fast-uri 3.1.7→3.1.8 e 4.1.4→4.1.5. Fastify 5.12.2 ainda seria afetado pelo advisory HTTP/2; 5.12.5 fecha todos os findings confirmados. Sem major upgrade, override, parent update ou atualização geral.
+
+Ambos npm ci passaram. Audits finais: frontend **0 vulnerabilidades**, backend **0 vulnerabilidades**. Regressão: frontend **434/434** (10 analytics), API unit **44/44**, API integration **7/7** sequencial e **7 suítes SQL** aprovadas em PostgreSQL descartável separado. Build, lint, validate:catalog e git diff --check passaram; avisos existentes de imports e aviso de install script argon2 documentados no relatório, com hash/login reais funcionando.
+
+Recomendado checkpoint BETA-ANALYTICS-1; nenhum commit/push executado. BETA-ANALYTICS-2 não iniciado. PRE-PROD-5.7 permanece pausado até fase 4 e Beta público bloqueado pelos gates restantes. Retenção/legal/abuse e rodada posterior de uso real não foram dispensados. [Relatório FIX1 completo](BETA_ANALYTICS_1_REPORT.md).

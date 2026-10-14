@@ -14,6 +14,20 @@ const valid = {
   AUTH_ABUSE_HMAC_SECRET: 'different-auth-secret-with-32-characters-minimum',
 }
 
+test('analytics defaults disabled; enabled requires dedicated server-only secret including production', () => {
+  assert.equal(loadApiConfig(valid).analyticsEnabled, false)
+  const enabled = { ...valid, ANALYTICS_ENABLED: 'true', ANALYTICS_HMAC_SECRET: 'artificial-analytics-test-secret-123456789' }
+  assert.equal(loadApiConfig(enabled).analyticsEnabled, true)
+  assert.throws(() => loadApiConfig({ ...enabled, ANALYTICS_HMAC_SECRET: '' }), /ANALYTICS_HMAC_SECRET/)
+  assert.throws(() => loadApiConfig({ ...enabled, ANALYTICS_HMAC_SECRET: 'short' }), /at least 32/)
+  for (const secret of [valid.AUTH_ABUSE_HMAC_SECRET, valid.ORDER_ABUSE_HMAC_SECRET, valid.TURNSTILE_SECRET_KEY]) {
+    assert.throws(() => loadApiConfig({ ...enabled, ANALYTICS_HMAC_SECRET: secret }), /dedicated/)
+  }
+  assert.throws(() => loadApiConfig({ ...enabled, DATABASE_URL: `postgresql://local:${enabled.ANALYTICS_HMAC_SECRET}@localhost/local` }), /dedicated/)
+  assert.throws(() => loadApiConfig({ ...enabled, NODE_ENV: 'production', APP_ORIGIN: 'https://example.test', ANALYTICS_HMAC_SECRET: '' }), /ANALYTICS_HMAC_SECRET/)
+  assert.throws(() => loadApiConfig({ ...enabled, ANALYTICS_HMAC_SECRET: '', VITE_ANALYTICS_SECRET: enabled.ANALYTICS_HMAC_SECRET }), /ANALYTICS_HMAC_SECRET/)
+})
+
 test('config parses explicit safe values and timeout defaults', () => {
   const config = loadApiConfig(valid)
   assert.equal(config.port, 3100)

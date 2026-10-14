@@ -12,6 +12,7 @@
     "test:admin-orders": "node --test tests/adminOrders/*.test.js",
     "test:public-catalog": "node --test tests/publicCatalog/*.test.js",
     "test:cart": "node --test tests/cart/*.test.js",
+    "test:analytics": "node --test tests/analytics/*.test.js",
     "test:orders": "node --test tests/order/*.test.js",
     "validate:catalog": "node scripts/validateCatalogData.js",
     "preview": "vite preview"

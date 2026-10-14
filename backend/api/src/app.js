@@ -8,6 +8,7 @@ import { createAdminCatalogService } from './adminCatalogService.js'
 import { createTurnstileVerifier } from './turnstileVerifier.js'
 import { createPublicOrderService } from './publicOrderService.js'
 import { createAdminOrderService } from './adminOrderService.js'
+import { createAnalyticsService } from './analyticsService.js'
 
 export async function buildApp(options) {
   const config = options.config
@@ -53,6 +54,7 @@ export async function buildApp(options) {
   })
 
   app.addHook('onResponse', async (request, reply) => {
+    if (request.routeOptions?.url === '/api/analytics/visit') return
     request.log.info({
       requestId: request.id,
       method: request.method,
@@ -80,6 +82,24 @@ export async function buildApp(options) {
   })
 
   app.get('/api/catalog', async () => catalogRepository.loadCatalog())
+
+  if (config.analyticsEnabled) {
+    const analytics = createAnalyticsService({ database, config })
+    app.post('/api/analytics/visit', {
+      bodyLimit: 256,
+      errorHandler(error, request, reply) {
+        const status = error instanceof ApiError ? error.statusCode
+          : error.code === 'FST_ERR_CTP_BODY_TOO_LARGE' ? 413 : 400
+        const event = status === 503 ? 'analytics_dependency_failure' : 'analytics_invalid_payload'
+        request.log.info({ event }, event)
+        return reply.code(status).send({ error: { code: event.toUpperCase() } })
+      },
+    }, async (request, reply) => {
+      await analytics.record(request.body)
+      request.log.info({ event: 'analytics_visit_recorded' }, 'analytics_visit_recorded')
+      return reply.code(204).send()
+    })
+  }
 
   app.post('/api/orders', {
     schema: { body: { type: 'object', additionalProperties: false, required: ['order'], properties: {

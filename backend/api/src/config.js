@@ -66,6 +66,7 @@ function databaseUrl(value) {
 
 export function loadApiConfig(env = process.env) {
   const config = {
+    analyticsEnabled: boolean(env, 'ANALYTICS_ENABLED', false),
     databaseUrl: databaseUrl(required(env, 'DATABASE_URL')),
     host: required(env, 'API_HOST'),
     port: positiveInteger(env, 'API_PORT', 3100),
@@ -88,6 +89,16 @@ export function loadApiConfig(env = process.env) {
     orderLimitGlobal: boundedInteger(env, 'ORDER_LIMIT_GLOBAL', 50, 1, 10_000),
     orderLimitPerPhone: boundedInteger(env, 'ORDER_LIMIT_PER_PHONE', 5, 1, 1000),
     orderLimitWindowSeconds: boundedInteger(env, 'ORDER_LIMIT_WINDOW_SECONDS', 900, 10, 86_400),
+  }
+  if (config.analyticsEnabled) {
+    config.analyticsHmacSecret = required(env, 'ANALYTICS_HMAC_SECRET')
+    if (config.analyticsHmacSecret.length < 32) {
+      throw new ApiConfigError('INVALID_ANALYTICS_HMAC_SECRET', 'ANALYTICS_HMAC_SECRET must contain at least 32 characters.')
+    }
+    const databasePassword = decodeURIComponent(new URL(config.databaseUrl).password)
+    if ([config.authAbuseHmacSecret, config.orderAbuseHmacSecret, config.turnstileSecretKey, databasePassword].includes(config.analyticsHmacSecret)) {
+      throw new ApiConfigError('REUSED_ANALYTICS_HMAC_SECRET', 'ANALYTICS_HMAC_SECRET must be dedicated to analytics.')
+    }
   }
   if (config.sessionIdleSeconds > config.sessionAbsoluteSeconds) {
     throw new ApiConfigError('INVALID_SESSION_LIFETIME', 'SESSION_IDLE_SECONDS cannot exceed SESSION_ABSOLUTE_SECONDS.')

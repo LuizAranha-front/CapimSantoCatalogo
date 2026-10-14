@@ -247,3 +247,29 @@ test('unknown routes use a stable safe envelope and close ends pool', async () =
   await app.close()
   assert.equal(db.ended, 1)
 })
+
+test('malformed and unknown admin URLs cannot reach protected handlers or expose details', async (t) => {
+  let authorizations = 0
+  const app = await buildApp({
+    config, database: database(), logger: false,
+    authService: { authorize: async () => {
+      authorizations++
+      throw new ApiError('AUTH_REQUIRED', 'business', 401, 'Authentication required.')
+    } },
+    adminOrderService: { detail() { assert.fail('Protected detail reached') }, list() { assert.fail('Protected list reached') } },
+  })
+  t.after(() => app.close())
+  assert.equal((await app.inject('/api/admin/orders/1')).statusCode, 401)
+  assert.equal(authorizations, 1)
+  for (const url of ['/api/admin/unknown', '/api/admin/orders/1/unknown']) {
+    const response = await app.inject(url)
+    assert.equal(response.statusCode, 404)
+    assert.equal(response.json().error.code, 'ROUTE_NOT_FOUND')
+  }
+  for (const url of ['/api/admin/orders/%', '/api/admin/orders/%ZZ', '/api/admin/orders/%E0%A4%A']) {
+    const response = await app.inject(url)
+    assert.equal(response.statusCode, 400)
+    assert.doesNotMatch(response.body, /stack|password|private\.|actorId/)
+  }
+  assert.equal(authorizations, 1)
+})

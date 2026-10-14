@@ -1,5 +1,13 @@
 # PRE-PROD-1 technical privacy review
 
+## BETA-ANALYTICS-1 addition
+
+HTTP-only visit analytics adds random browser UUIDs in `capimSantoAnalyticsVisitor` and `capimSantoAnalyticsSession`; PostgreSQL stores only domain-separated HMAC-SHA256 digests and server timestamps in private analytics state. These are operational pseudonymous/anonymous identifiers, not a legal assertion of anonymization or identification of a physical device. Storage clearing, profiles and private browsing affect approximate uniqueness.
+
+No intentional PII, fingerprint, IP tracking, User-Agent/referrer/URL/device metadata, advertising, third-party SDK or customer/admin identity association. The browser omits credentials/referrer; route logs contain only fixed analytics events. Runtime has EXECUTE-only access. Supabase mode disables analytics; failure never blocks commerce. See [design](BETA_ANALYTICS_DESIGN.md) for session, pollution and logging boundaries.
+
+Consent, DNT, notice and legal basis: **LEGAL/EXTERNAL REVIEW — DECISION REQUIRED**; no automatic conclusion about required or unnecessary consent. **ANALYTICS RAW RETENTION — DECISION REQUIRED BEFORE PUBLIC BETA**; 90 days is a technical candidate for review, not an approved policy. Default dumps include analytics; records are not commercial authority and must not become a prerequisite for commercial recovery. HMAC rotation affects continuity and requires an operational decision. Beta remains blocked.
+
 This review covers application-level data handling in the current Catalog architecture. It is a technical control record, not legal advice or the external/legal decision reserved for PPM-002.
 
 ## Data inventory and minimization

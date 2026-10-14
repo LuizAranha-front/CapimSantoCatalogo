@@ -12,7 +12,11 @@ select (select count(*)=1 from private.orders where idempotency_key='92000000-00
        to_regprocedure('api.local6_admin_order_detail(uuid,bigint)') is not null and
        to_regprocedure('api.local6_admin_order_transition(uuid,bigint,bigint,text)') is not null and
        to_regclass('private.local_admin_login_rate_limits') is not null and
-       to_regprocedure('api.preprod1_admin_login_rate_limit_take(bytea,integer,integer,integer)') is not null as restore_ok \gset
+       to_regprocedure('api.preprod1_admin_login_rate_limit_take(bytea,integer,integer,integer)') is not null and
+       to_regclass('private.analytics_visits') is not null and
+       to_regprocedure('api.record_analytics_visit(bytea,bytea)') is not null and
+       has_function_privilege('catalog_runtime_api','api.record_analytics_visit(bytea,bytea)','EXECUTE') and
+       not has_table_privilege('catalog_runtime_api','private.analytics_visits','SELECT,INSERT,UPDATE,DELETE') as restore_ok \gset
 \if :restore_ok
   \echo 'PASS: restored schema, LOCAL-1 fixtures, LOCAL-2..6, and PRE-PROD-1 entry points are complete.'
 \else

@@ -1,5 +1,13 @@
 # Experimental vanilla PostgreSQL and HTTP backend
 
+## BETA-ANALYTICS-1 HTTP visit foundation
+
+Migration 150 adds private hash-only visits and EXECUTE-only `api.record_analytics_visit(bytea,bytea)`. `POST /api/analytics/visit` accepts only visitorId/visitId UUID v4 (256-byte body), hashes them with separate HMAC domains and returns 204. No raw identifiers, PII, IP, URL or device metadata are persisted/logged. SQL sets timestamps and rejects duplicate rows through a unique visit hash.
+
+Enable explicitly with `ANALYTICS_ENABLED=true` plus dedicated `ANALYTICS_HMAC_SECRET` (at least 32 random characters; not any existing critical secret/database password). Default is disabled; examples contain placeholders only. HTTP frontend tracking fails silently and Supabase mode does not track. No funnel or analytics UI is included. Full contracts, approximation/abuse limits and unresolved privacy/retention decisions: [BETA_ANALYTICS_DESIGN](../docs/BETA_ANALYTICS_DESIGN.md).
+
+Run `localdb.ps1 analytics-test` / `localdb.sh analytics-test` after clean migration. The analytics SQL suite rolls back fixtures. Tests 009/010 are only for an empty disposable smoke/restore database. Run API integration files sequentially against disposable DB state (`node --test --test-concurrency=1 test/integration/*.test.js`); existing audit cleanups can interfere when files run concurrently. No reset of an existing database is necessary to verify clean bootstrap in a separate disposable environment.
+
 ## PRE-PROD-1 application security
 
 Administrative login limiting is persistent and atomic in PostgreSQL: a global bucket and an identifier bucket are shared by every API process and survive process restarts. The API normalizes the email and sends only its HMAC-SHA-256 digest, derived with the dedicated `AUTH_ABUSE_HMAC_SECRET`; the limiter table contains no raw email. This secret must contain at least 32 random characters and must not be reused as the order-abuse, Turnstile, or database secret. Server secrets must never use a `VITE_*` name. Runtime has EXECUTE only on the narrow limiter entry point and no table CRUD. If PostgreSQL is unavailable, login returns a sanitized `AUTH_UNAVAILABLE` 503 and does not fall back to memory or report invalid credentials.
