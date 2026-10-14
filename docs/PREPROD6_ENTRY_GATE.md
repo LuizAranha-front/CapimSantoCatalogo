@@ -10,7 +10,7 @@ Este documento consolida decisões necessárias antes de qualquer criação Clou
 |---|---|---|---|
 | Região | **EXTERNAL VERIFICATION REQUIRED** | antes de PRE-PROD-6 | medir Brasil e confirmar catálogo/capacidade da conta |
 | Domínio | **USER DECISION REQUIRED** | pode ocorrer durante provisioning, mas antes de PRE-PROD-7 config final | decidir nome/ownership; não precisa bloquear criação isolada do Droplet |
-| Provisioning size | **EXTERNAL VERIFICATION REQUIRED** | antes de PRE-PROD-6 | baseline 2 vCPU/4 GiB/50–80 GiB; confirmar slug/região/preço |
+| Provisioning size | **USER DECISION REQUIRED** | antes de PRE-PROD-6 | 1 vCPU/1 GiB/25 GiB passou localmente com tuning; ainda não aprovado para provisionamento |
 | Node major | **DECIDED** | fechado tecnicamente | `NODE_MAJOR_TARGET=24` |
 | Backup provider | **USER DECISION REQUIRED** | antes de PRE-PROD-6 | preferência técnica por failure domain externo com upload-only e Object Lock/WORM |
 | RPO | **USER DECISION REQUIRED** | antes de PRE-PROD-6 | aprovar, mudar ou bloquear candidato 1h |
@@ -20,7 +20,7 @@ Este documento consolida decisões necessárias antes de qualquer criação Clou
 | Alert delivery timing | **DECIDED** | provider antes de PRE-PROD-7/8 | não bloqueia criação isolada; operacional antes de deployment público |
 | Alert provider/channel | **USER DECISION REQUIRED** | antes de PRE-PROD-7 config; MUST antes de PRE-PROD-8/public traffic | canal externo ao Droplet, owner e teste sintético |
 | Cloud account ownership | **USER DECISION REQUIRED** | antes de PRE-PROD-6 | owner/recovery/billing/provisioner e MFA |
-| Billing/cost acceptance | **USER DECISION REQUIRED** | antes de PRE-PROD-6 | aceitar teto/componentes após cotação atual |
+| Billing/cost acceptance | **USER DECISION REQUIRED** | antes de PRE-PROD-6 | target humano US$10/mês; validar que todos os componentes cabem |
 | Administrative access | **USER DECISION REQUIRED** | antes de PRE-PROD-6 | console Cloud separado de SSH; keys, CIDR e recovery |
 
 `READY FOR PRE-PROD-6 AUTHORIZATION` somente será possível quando todos os MUST da seção 14 estiverem `DECIDED` e houver uma autorização humana separada e explícita para Cloud mutation.
@@ -66,21 +66,21 @@ Custo: registro/renovação, DNS pago se escolhido e tempo operacional. **PRICE 
 
 ## 4. PROVISIONING SIZE
 
-**STATUS: EXTERNAL VERIFICATION REQUIRED**
+**STATUS: USER DECISION REQUIRED**
 
-Baseline técnico: **2 vCPU, 4 GiB RAM, 50–80 GiB SSD**, no mesmo Droplet para Fastify, PostgreSQL 17, Caddy, Argon2id, backup staging e monitoring agent.
+O usuário definiu o candidato **Basic 1 vCPU, 1 GiB RAM, 25 GiB SSD**, ainda sem autorizar provisionamento. PRE-PROD-5.6 classificou-o como **PASS WITH TUNING** para baixo volume inicial; medições e limitações estão em [LOW_COST_CAPACITY_VALIDATION.md](./LOW_COST_CAPACITY_VALIDATION.md).
 
-Essa capacidade permanece uma baseline razoável para o estágio inicial: duas CPUs limitam contenção entre Argon2/PostgreSQL/dump/API, 4 GiB dão margem operacional superior a uma VM mínima e o disco deve acomodar OS, DB/WAL, logs, duas releases, staging criptografado e restore headroom. Não é garantia nem decisão de compra.
+O teste limitou PostgreSQL+Fastify a 896 MiB e 1 CPU-equivalente, preservou Argon2 e comprovou catálogo/admin/orders, dump/restore e regressões sem OOM/swap. Exige PostgreSQL/pool/Node conservadores, headroom real de OS+Caddy+agent, swap apenas protetivo, disk bounds e monitoring. O restart de PostgreSQL derrubou Fastify por erro de pool; recovery supervisionado funcionou, mas deve ser corrigido ou explicitamente aceito/testado com systemd antes de tráfego.
 
 Opções:
 
-- Basic/shared equivalente: menor custo; CPU variável, aceitável somente com medição e resize path.
+- Basic/shared 1 GiB: candidato medido, menor custo e CPU variável; aceitável somente com tuning, monitoring e resize/abort path.
 - dedicated/general purpose: maior previsibilidade; custo maior e tamanhos mínimos podem exceder a baseline.
 - v5 configurável onde disponível: composição flexível, mas preço por recurso, sem monthly cap e restrições de resize entre famílias.
 
 DigitalOcean mantém planos shared e dedicated e recomenda consulta atual por API/CLI/control panel; preços e slugs dependem de região/configuração ([Droplet features](https://docs.digitalocean.com/products/droplets/details/features/), [Droplet pricing](https://docs.digitalocean.com/products/droplets/details/pricing/)).
 
-Antes de PRE-PROD-6, confirmar na região escolhida: slug, CPU class, disco ≥50 GiB, resize path, transferência, IPv4 e preço atual. **PRICE — TO VERIFY**. Adiar bloqueia a criação segura e a aceitação de billing.
+Preço oficial consultado em 2026-09-16: Basic regular 1 GiB/1 vCPU/25 GiB, 1,000 GiB transfer, **US$6/mês**. Antes de PRE-PROD-6, ainda confirmar disponibilidade na região/conta, slug, resize path, IPv4 e cotação final. A escolha humana entre aceitar este risco/capacidade, subir para 2 GiB/US$12, outra arquitetura ou permanecer Supabase continua aberta.
 
 ## 5. NODE MAJOR
 
@@ -100,7 +100,7 @@ Impacto: host, CI, artifact manifest e App Platform devem usar a mesma major, co
 
 ## 6. BACKUP PROVIDER AND DELETION BLAST RADIUS
 
-**STATUS: USER DECISION REQUIRED**
+**STATUS: USER DECISION REQUIRED — MONTHLY BUDGET TARGET DECIDED AT US$10**
 
 ### Option A — DigitalOcean Spaces
 
@@ -198,7 +198,7 @@ Componentes de custo:
 - domínio/DNS/renewal;
 - build minutes/artifact storage e futuros managed services.
 
-Fato atual: Spaces Standard base US$5/mês conforme seção 6. Todos os demais totais e o custo completo são **PRICE — TO VERIFY AT AUTHORIZATION**. Antes do PRE-PROD-6, apresentar a cotação da região/size/provider escolhidos, teto mensal e responsável por billing/spend alert, e obter aceitação humana. Nenhuma compra foi autorizada.
+Fatos atuais: o usuário definiu target de **US$10/mês**; o candidato Droplet custa US$6/mês na tabela oficial consultada; Spaces Standard base custa US$5/mês conforme seção 6. Portanto Droplet+Spaces já excederia o target antes de domínio/alertas. Todos os demais totais e o custo completo são **PRICE — TO VERIFY AT AUTHORIZATION**. Antes do PRE-PROD-6, escolher backup/custos compatíveis, registrar teto e responsável por billing/spend alert, e obter aceitação humana. Nenhuma compra foi autorizada.
 
 ## 11. ADMINISTRATIVE ACCESS MODEL
 
@@ -268,7 +268,7 @@ Preencher por decisão; recomendações acima não equivalem a aprovação:
 ```text
 REGION: <value / BLOCK>
 DOMAIN: <value / DEFER WITH DEADLINE / BLOCK>
-PROVISIONING_SIZE: <plan, vCPU, RAM, disk>
+PROVISIONING_SIZE: <APPROVE Basic 1 vCPU/1 GiB/25 GiB with required tuning / CHANGE / BLOCK>
 BACKUP_PROVIDER_AND_REGION: <value>
 BACKUP_DELETION_MODEL: <value>
 RPO: <APPROVE 1h / CHANGE / BLOCK>
@@ -277,7 +277,7 @@ BACKUP_CADENCE: <APPROVE 30m / CHANGE / BLOCK>
 RETENTION: <48 points/24h OR 96 points/48h> + <daily/weekly choice>
 ALERT_PROVIDER_DEADLINE/OWNER: <value>
 CLOUD_OWNER/RECOVERY/BILLING/PROVISIONER: <functional assignment>
-BILLING_CAP_ACCEPTED: <value and currency>
+BILLING_CAP_ACCEPTED: <confirm whether US$10 is hard cap or target and approve complete estimate>
 SSH/CIDR/RECOVERY MODEL: <value>
 PRE-PROD-6 CLOUD MUTATION AUTHORIZATION: <separate explicit authorization; absent now>
 ```
@@ -287,4 +287,3 @@ PRE-PROD-6 CLOUD MUTATION AUTHORIZATION: <separate explicit authorization; absen
 **READY FOR USER DECISIONS**, not ready for PRE-PROD-6 authorization.
 
 Open hard blockers: region measurement/availability, exact size/cost, backup provider/deletion model, RPO/RTO/cadence/retention, account ownership/recovery, billing acceptance and administrative access. Domain may be time-bounded after isolated creation; alert provider may remain open until PRE-PROD-7/8 as defined above.
-

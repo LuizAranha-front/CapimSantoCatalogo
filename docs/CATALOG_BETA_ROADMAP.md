@@ -1629,3 +1629,13 @@ Fechado tecnicamente: `NODE_MAJOR_TARGET=24`; App Platform Static Site permanece
 Entry gate ainda aberto: região/latência e availability, size/price, backup provider/failure domain/deletion protection, aprovação RPO/RTO/cadence/retention, Cloud ownership/recovery/MFA, billing acceptance e administrative access. `DOMAIN` pode ficar time-bounded somente durante provisioning isolado sem origin/TLS/Turnstile/DNS definitivos; deve fechar antes da configuração PROD.
 
 PRE-PROD-6 continua não autorizado e não iniciado. Supabase permanece `ACTIVE LEGACY`; Beta continua bloqueado; nenhuma infraestrutura PROD existe.
+
+## 2026-09-16 — PRE-PROD-5.6 low-cost capacity validation
+
+Resultado: `PASS WITH TUNING` para o candidato local de 1 vCPU/1 GiB/25 GiB, sem autorização de provisionamento e com zero Cloud/Supabase/PROD mutation.
+
+Evidência: PostgreSQL+Fastify limitados a 896 MiB e 1 CPU-equivalente; Argon2 atual, catálogo com concorrência 1/5/10/20, auth/admin/orders, dump/restore e regressões passaram sem OOM ou swap nos serviços. O disco de 25 GiB tem headroom inicial para o dataset atual, sujeito a limites reais de OS/WAL/logs/releases/staging/restore.
+
+Tuning/gates: configurações conservadoras de PostgreSQL, pool 5, Node old-space limitado, swap apenas protetivo, monitoring e resize criteria. Restart de PostgreSQL encerrou Fastify por erro de pool; restart supervisionado recuperou `/ready`, mas o comportamento deve ser corrigido ou aceito/provado com systemd antes de tráfego.
+
+Decisão humana registrada: `MONTHLY BUDGET TARGET = US$10`. Preço oficial consultado do Basic 1 GiB: US$6/mês; o custo completo com backup/domínio/alertas ainda não cabe comprovadamente no target. Size continua candidato, não provisionamento aprovado. Entry gate PRE-PROD-6 permanece aberto e a fase não foi iniciada.
