@@ -17,7 +17,6 @@ export async function buildApp(options) {
   const authService = options.authService ?? createAuthService({ database, config })
   const adminCatalogService = options.adminCatalogService ?? createAdminCatalogService(database)
   const turnstileVerifier = options.turnstileVerifier ?? createTurnstileVerifier(config)
-  const publicOrderService = options.publicOrderService ?? createPublicOrderService({ database, config, turnstileVerifier })
   const adminOrderService = options.adminOrderService ?? createAdminOrderService(database)
   const app = Fastify({
     logger: options.logger ?? {
@@ -30,6 +29,9 @@ export async function buildApp(options) {
     keepAliveTimeout: 5_000,
     logController: new LogController({ disableRequestLogging: true }),
   })
+  const analyticsService = createAnalyticsService({ database, config })
+  const publicOrderService = options.publicOrderService ?? createPublicOrderService({ database, config, turnstileVerifier,
+    analyticsService, logAnalytics: (event) => app.log.info({ event }, event) })
 
   await app.register(cors, {
     origin(origin, callback) {
@@ -54,7 +56,7 @@ export async function buildApp(options) {
   })
 
   app.addHook('onResponse', async (request, reply) => {
-    if (request.routeOptions?.url === '/api/analytics/visit') return
+    if (request.routeOptions?.url?.startsWith('/api/analytics/')) return
     request.log.info({
       requestId: request.id,
       method: request.method,
@@ -99,11 +101,25 @@ export async function buildApp(options) {
       request.log.info({ event: 'analytics_visit_recorded' }, 'analytics_visit_recorded')
       return reply.code(204).send()
     })
+    app.post('/api/analytics/checkout/start', {
+      bodyLimit: 256,
+      errorHandler(error, _request, reply) {
+        const status = error instanceof ApiError ? error.statusCode
+          : error.code === 'FST_ERR_CTP_BODY_TOO_LARGE' ? 413 : 400
+        app.log.info({ event: 'analytics_checkout_start_failed' }, 'analytics_checkout_start_failed')
+        return reply.code(status).send({ error: { code: 'ANALYTICS_CHECKOUT_START_FAILED' } })
+      },
+    }, async (request, reply) => {
+      await analyticsService.startCheckout(request.body)
+      app.log.info({ event: 'analytics_checkout_started' }, 'analytics_checkout_started')
+      return reply.code(204).send()
+    })
   }
 
   app.post('/api/orders', {
     schema: { body: { type: 'object', additionalProperties: false, required: ['order'], properties: {
       order: { type: 'object' }, challengeToken: { type: 'string', minLength: 1, maxLength: 2048 },
+      checkoutAttemptId: {},
     } } },
   }, async (request) => publicOrderService.create(request.body))
 

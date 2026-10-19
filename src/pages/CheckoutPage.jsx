@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createCheckoutAnalyticsComposition } from '../composition/createCheckoutAnalyticsComposition.js'
 import { Link } from 'react-router-dom'
 import { WHATSAPP_STORE_CONFIG } from '../config/whatsapp'
 import { useCatalog } from '../context/CatalogContext'
@@ -114,6 +115,7 @@ function CheckoutPage() {
   const [challengeGeneration, setChallengeGeneration] = useState(0)
   const sessionPromiseRef = useRef(null)
   const submittingRef = useRef(false)
+  const [checkoutAnalytics] = useState(() => createCheckoutAnalyticsComposition())
   const handleChallengeToken = useCallback((token) => { setChallengeToken(token); setErrorMessage('') }, [])
   const handleChallengeUnavailable = useCallback(() => {
     setErrorMessage('A validaÃ§Ã£o estÃ¡ temporariamente indisponÃ­vel. Tente novamente.')
@@ -127,6 +129,9 @@ function CheckoutPage() {
   const hasUnpurchasableItems = dataReady && cartItems.some((item) =>
     !isProductPurchasable(getProductById(item.productId), getInventoryRecord(item.productId)))
   const canSubmit = dataReady && cartItems.length > 0 && inventoryIssues.length === 0 && !hasUnpurchasableItems
+  useEffect(() => {
+    if (status !== 'SUCCESS') checkoutAnalytics.start(canSubmit)
+  }, [checkoutAnalytics, canSubmit, status])
 
   const getSubmission = () => {
     sessionPromiseRef.current ??= getOrderRepository()
@@ -190,7 +195,9 @@ function CheckoutPage() {
         storeOrder: setOrder,
         clearCart,
         challengeToken,
+        checkoutAttemptId: checkoutAnalytics.start(canSubmit),
       })
+      checkoutAnalytics.complete()
       setStatus('SUCCESS')
     } catch (error) {
       setErrorMessage(getCheckoutErrorMessage(error))

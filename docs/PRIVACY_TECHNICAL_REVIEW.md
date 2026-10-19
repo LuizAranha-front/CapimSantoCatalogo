@@ -2,6 +2,12 @@
 
 ## BETA-ANALYTICS-1 addition
 
+### BETA-ANALYTICS-2 checkout addition
+
+Checkout adds a crypto-random attempt UUID and local rotation time only in sessionStorage (`capimSantoCheckoutAnalytics`). PostgreSQL stores attempt/visitor/visit HMAC digests and server timestamps; no order linkage, PII, cart, product IDs or money. Completion has no public endpoint and is attempted only after server-confirmed new order success. Commercial replays are analytics no-ops to avoid double conversion with changed metadata without storing an order link; failed first completion can undercount.
+
+Order metadata stays outside canonical commercial material. Analytics failure cannot roll back or falsely fail an order. Logs expose fixed checkout event names only. Supabase driver remains unchanged/disabled for analytics. Retention and external/legal review decisions below also cover checkout attempts. See [design](BETA_ANALYTICS_DESIGN.md) for derived 24h abandonment, late reclassification and terminal conversion denominators.
+
 HTTP-only visit analytics adds random browser UUIDs in `capimSantoAnalyticsVisitor` and `capimSantoAnalyticsSession`; PostgreSQL stores only domain-separated HMAC-SHA256 digests and server timestamps in private analytics state. These are operational pseudonymous/anonymous identifiers, not a legal assertion of anonymization or identification of a physical device. Storage clearing, profiles and private browsing affect approximate uniqueness.
 
 No intentional PII, fingerprint, IP tracking, User-Agent/referrer/URL/device metadata, advertising, third-party SDK or customer/admin identity association. The browser omits credentials/referrer; route logs contain only fixed analytics events. Runtime has EXECUTE-only access. Supabase mode disables analytics; failure never blocks commerce. See [design](BETA_ANALYTICS_DESIGN.md) for session, pollution and logging boundaries.

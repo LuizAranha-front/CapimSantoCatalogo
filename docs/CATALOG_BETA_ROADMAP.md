@@ -299,7 +299,7 @@ Runtime smoke: PASS
 Autorização BETA-ANALYTICS-1 adiciona analytics ao escopo do Beta. **PRE-PROD-5.7 = paused pending analytics track**; retomar somente após BETA-ANALYTICS-4. Beta público continua bloqueado; Supabase ACTIVE LEGACY preservado, sem infraestrutura PROD provisionada.
 
 - [x] **BETA-ANALYTICS-1 — anonymous visit foundation — PASS IMPLEMENTATION após FIX1**: implementação e regressões locais aprovadas; audits frontend/backend com zero vulnerabilidades. Contratos em [BETA_ANALYTICS_DESIGN.md](BETA_ANALYTICS_DESIGN.md); evidências em [BETA_ANALYTICS_1_REPORT.md](BETA_ANALYTICS_1_REPORT.md). Uso real posterior continua obrigatório na fase 4 antes do feature freeze.
-- [ ] **BETA-ANALYTICS-2 — checkout funnel**: início/tentativa anônima, conclusão comprovada server-side e abandono derivado após 24h sem pedido criado. Não iniciado.
+- [x] **BETA-ANALYTICS-2 — checkout funnel — COMPLETE / PASS IMPLEMENTATION**: smoke real informado pelo usuário e regressões revalidadas em 2026-10-19. Início anônimo, conclusão server-side best-effort e abandono derivado em 24h. [Relatório](BETA_ANALYTICS_2_REPORT.md).
 - [ ] **BETA-ANALYTICS-3 — admin analytics UI**: visitas/visitantes aproximados, Hoje/7 dias/30 dias e métricas de checkout; boundaries America/Fortaleza. Não iniciado.
 - [ ] **BETA-ANALYTICS-4 — regression/real-use validation**: privacidade/retention, pollution/abuse, regressões e rodada posterior de uso real. Não iniciado.
 
@@ -1672,3 +1672,21 @@ Resultado: **PASS IMPLEMENTATION**, substituindo REGRESSION FOUND após autoriza
 Ambos npm ci passaram. Audits finais: frontend **0 vulnerabilidades**, backend **0 vulnerabilidades**. Regressão: frontend **434/434** (10 analytics), API unit **44/44**, API integration **7/7** sequencial e **7 suítes SQL** aprovadas em PostgreSQL descartável separado. Build, lint, validate:catalog e git diff --check passaram; avisos existentes de imports e aviso de install script argon2 documentados no relatório, com hash/login reais funcionando.
 
 Recomendado checkpoint BETA-ANALYTICS-1; nenhum commit/push executado. BETA-ANALYTICS-2 não iniciado. PRE-PROD-5.7 permanece pausado até fase 4 e Beta público bloqueado pelos gates restantes. Retenção/legal/abuse e rodada posterior de uso real não foram dispensados. [Relatório FIX1 completo](BETA_ANALYTICS_1_REPORT.md).
+
+### 2026-10-14 — BETA-ANALYTICS-2 checkout funnel foundation
+
+Resultado: **ENVIRONMENT VERIFICATION GAP** exclusivamente para evidência de browser. START anônimo com sessionStorage/UUID/HMAC, migration 160 privada EXECUTE-only, completion server-side após pedido novo e abandono derivado em 24h implementados. Sem linkage com orders/PII ou alteração de material comercial. Replay comercial é no-op analytics para impedir conversão extra com outro attemptId; falha da primeira completion pode subcontar e não é recuperada por replay, limitação explicitamente documentada.
+
+Validações: frontend **444/444** (analytics **20/20**), API unit **49/49**, integration **8/8**, **8 suítes SQL**, bootstrap vazio 000→160, dump/restore checkout e smoke start/order/completion sob **896 MiB / 1 CPU** aprovados. Audits frontend/backend **0 vulnerabilidades**; build/lint/validate:catalog/diff check aprovados. [Relatório e gate manual](BETA_ANALYTICS_2_REPORT.md).
+
+BETA-ANALYTICS-1 permanece COMPLETE/PASS IMPLEMENTATION; fase 2 é a atual, sem declarar browser ou uso real validado. Fases 3/4 não iniciadas, PRE-PROD-5.7 pausado, Beta bloqueado. Nenhum commit/push ou mutação Cloud/Supabase/DNS/PROD.
+
+### 2026-10-19 — BETA-ANALYTICS-2 fechamento / smoke manual
+
+Resultado: **COMPLETE / PASS IMPLEMENTATION**, substituindo o gap de browser de 2026-10-14. Os 15 resultados do smoke real fornecidos pelo usuário estão no [relatório canônico](BETA_ANALYTICS_2_REPORT.md): START 204, sessionStorage presente, F5/replay idempotente e Review → Edit → Review preservam a tentativa; parada de Fastify falha sem falso sucesso e preserva o mesmo ID. Reinício no mesmo ambiente/secrets permite pedido real, sucesso e limpeza da tentativa somente após criação; checkout independente gera novo ID.
+
+404 inicial: ANALYTICS_ENABLED desabilitado. 503 posterior: migrations 150/160 ausentes no runtime capim_santo_local, Docker PostgreSQL em 127.0.0.1:55432. Aplicação e confirmação dos objetos corrigiram o ambiente, com smoke PASS. Questão de configuração/schema local, não falha do produto; privilégios privados preservados.
+
+Revalidação: frontend **444/444** (analytics **20/20**), API unit **49/49**, integrações **8/8**, **8 suítes SQL PASS** (visitas 13 assertivas; checkout 17) em banco descartável separado. Build/lint/validate:catalog aprovados; audits frontend/backend **0 vulnerabilidades**. Build mantém dois avisos conhecidos de imports dinâmicos.
+
+Sem PII/conteúdo do carrinho em analytics; checkoutAttemptId permanece metadata analytics-only, fora de pedidos/idempotência/preço/inventory canônicos. Fail-soft e autoridade do sucesso comercial preservados. completed sobrepõe abandono; >=24h sem conclusão = abandoned; <24h = in_progress. Subcontagem best-effort continua possível. Fases 3/4 não iniciadas; uso real posterior da fase 4 e gates retenção/legal/abuse mantidos. PRE-PROD-5.7 pausado, Supabase ACTIVE LEGACY, Beta público bloqueado. Sem commit/push ou mutação Cloud/Supabase/DNS/PROD.

@@ -9,10 +9,10 @@ export class HttpOrderRepository {
     this.fetchImpl = fetchImpl
   }
 
-  async createOrder(order, { challengeToken } = {}) {
+  async createOrder(order, { challengeToken, checkoutAttemptId } = {}) {
     let response
     try {
-      response = await this.fetchImpl(this.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ order, challengeToken }) })
+      response = await this.fetchImpl(this.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ order, challengeToken, checkoutAttemptId }) })
     } catch (error) {
       throw new OrderRepositoryError('transport', 'ORDER_TRANSPORT_ERROR', 'NÃ£o foi possÃ­vel acessar o serviÃ§o de pedidos.', { cause: error?.name })
     }

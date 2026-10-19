@@ -23,9 +23,9 @@ function dbError(error) {
   return new ApiError('ORDER_DATABASE_UNAVAILABLE', 'transport', 503, 'O serviÃ§o de pedidos estÃ¡ temporariamente indisponÃ­vel.')
 }
 
-export function createPublicOrderService({ database, config, turnstileVerifier }) {
+export function createPublicOrderService({ database, config, turnstileVerifier, analyticsService, logAnalytics = () => {} }) {
   return {
-    async create({ order, challengeToken }) {
+    async create({ order, challengeToken, checkoutAttemptId }) {
       await turnstileVerifier.verify(challengeToken)
       let canonicalPhone
       try {
@@ -45,6 +45,16 @@ export function createPublicOrderService({ database, config, turnstileVerifier }
         }
         if (envelope.rateLimited) {
           throw new ApiError('ORDER_RATE_LIMITED', 'business', 429, 'Recebemos vÃ¡rias solicitaÃ§Ãµes em pouco tempo. Aguarde alguns minutos e tente novamente.')
+        }
+        // Never attach analytics metadata to commercial SQL or replay a conversion
+        // against a different attempt. Completion failure cannot change order success.
+        if (envelope.replay === false && analyticsService && checkoutAttemptId !== undefined) {
+          try {
+            const completed = await analyticsService.completeCheckout(checkoutAttemptId)
+            if (completed) logAnalytics('analytics_checkout_completed')
+          } catch {
+            try { logAnalytics('analytics_checkout_completion_failed') } catch { /* logging is noncritical */ }
+          }
         }
         return envelope.order
       } catch (error) {

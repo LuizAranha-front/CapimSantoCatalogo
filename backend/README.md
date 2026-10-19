@@ -1,5 +1,13 @@
 # Experimental vanilla PostgreSQL and HTTP backend
 
+## BETA-ANALYTICS-2 checkout foundation
+
+Migration 160 adds private hash-only checkout attempts, EXECUTE-only start/completion entry points and a private derived classification helper. `POST /api/analytics/checkout/start` accepts exactly visitorId/visitId/checkoutAttemptId UUID v4 (256 bytes), returns 204 and shares the existing analytics opt-in/secret. No public completion route exists.
+
+POST /api/orders accepts optional checkoutAttemptId outside `order`. After a confirmed **new** SQL order, completion is best-effort; failure preserves commercial success. A legitimate order replay never converts another attempt or retries completion, avoiding duplicate conversions without linking analytics to orders; this may undercount after initial analytics failure. Pricing/inventory/idempotency/Turnstile/quotas remain unchanged. [Design and limitations](../docs/BETA_ANALYTICS_DESIGN.md).
+
+`localdb.ps1 analytics-test` / `localdb.sh analytics-test` runs visit and checkout SQL suites with rollback. Test 012 verifies a disposable restore containing two synthetic attempts (one completed), then rolls back its assertions. Runtime has no private CRUD. Full API integrations must run sequentially to avoid legacy fixture interference. No dashboard or aggregate endpoint is included.
+
 ## BETA-ANALYTICS-1 HTTP visit foundation
 
 Migration 150 adds private hash-only visits and EXECUTE-only `api.record_analytics_visit(bytea,bytea)`. `POST /api/analytics/visit` accepts only visitorId/visitId UUID v4 (256-byte body), hashes them with separate HMAC domains and returns 204. No raw identifiers, PII, IP, URL or device metadata are persisted/logged. SQL sets timestamps and rejects duplicate rows through a unique visit hash.

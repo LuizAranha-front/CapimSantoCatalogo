@@ -41,11 +41,11 @@ export class CheckoutSubmission {
     this.completedOrder = null
   }
 
-  submit(input, { storeOrder, clearCart, challengeToken }) {
+  submit(input, { storeOrder, clearCart, challengeToken, checkoutAttemptId }) {
     if (this.completedOrder) return Promise.resolve(this.completedOrder)
     if (this.inFlight) return this.inFlight
 
-    this.inFlight = this.controller.submit(input, { challengeToken })
+    this.inFlight = this.controller.submit(input, { challengeToken, ...(checkoutAttemptId ? { checkoutAttemptId } : {}) })
       .then((order) => {
         storeOrder(order)
         clearCart()
