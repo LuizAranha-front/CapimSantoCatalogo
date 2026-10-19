@@ -1,5 +1,13 @@
 # Experimental vanilla PostgreSQL and HTTP backend
 
+## BETA-ANALYTICS-3 admin aggregates
+
+Migration 170 adds `api.admin_analytics_summary(uuid)` for the session-derived active admin actor. `GET /api/admin/analytics` returns only three fixed aggregate windows, with `Cache-Control: no-store` and the existing admin security headers. It is a read: the same session authentication as admin catalog/orders applies; CSRF/Origin enforcement on writes remains unchanged. No public aggregate route exists. Collection may be disabled while an authenticated admin reads historical aggregates.
+
+`/admin/analytics` uses the HTTP admin repository; the Supabase driver shows unavailable without a hidden HTTP call. Windows are calendar days in America/Fortaleza: today, today plus six preceding days, today plus 29 preceding days. Bounds are `[local midnight, statement timestamp)`, including partial today. Cohorts use `started_at`; classification uses the same server instant and the existing 24-hour helper. Rates are fractions in [0,1], or null without terminal attempts.
+
+Apply the normal migration track through 170 to the intended local HTTP database before using the page. This phase validated an isolated disposable database; it did not update a running persistent database. `analytics-test` runs 008/011/013; 013 is rollback-only and uses artificial fixtures. See [phase 3 report](../docs/BETA_ANALYTICS_3_REPORT.md) for evidence and remaining real-use gates.
+
 ## BETA-ANALYTICS-2 checkout foundation
 
 Migration 160 adds private hash-only checkout attempts, EXECUTE-only start/completion entry points and a private derived classification helper. `POST /api/analytics/checkout/start` accepts exactly visitorId/visitId/checkoutAttemptId UUID v4 (256 bytes), returns 204 and shares the existing analytics opt-in/secret. No public completion route exists.

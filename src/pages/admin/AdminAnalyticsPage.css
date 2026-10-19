@@ -1,0 +1,10 @@
+.admin-analytics-page { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
+.admin-analytics-periods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+.admin-analytics-period { background: #fff; border: 1px solid #dce5dc; border-radius: 12px; padding: 1.25rem; }
+.admin-analytics-period h2 { margin-top: 0; }
+.admin-analytics-period dl { margin: 0; }
+.admin-analytics-period dl > div { padding: .75rem 0; border-bottom: 1px solid #e9eee9; }
+.admin-analytics-period dt { font-size: .9rem; }
+.admin-analytics-period dd { margin: .3rem 0 0; font-size: 1.5rem; font-weight: 700; }
+.admin-analytics-notes { line-height: 1.6; }
+@media (max-width: 800px) { .admin-analytics-periods { grid-template-columns: 1fr; } }

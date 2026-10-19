@@ -8,7 +8,7 @@ export const ADMIN_AUTH_FLOW = Object.freeze({
 
 export const DEFAULT_ADMIN_RETURN_PATH = '/admin/products'
 
-const ADMIN_RETURN_PATH_PATTERN = /^\/admin\/(?:products(?:\/new|\/[1-9][0-9]*)?|orders(?:\/[1-9][0-9]*)?)$/
+const ADMIN_RETURN_PATH_PATTERN = /^\/admin\/(?:analytics|products(?:\/new|\/[1-9][0-9]*)?|orders(?:\/[1-9][0-9]*)?)$/
 
 export function getSafeAdminReturnPath(value) {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('#')) {

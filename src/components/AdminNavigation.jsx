@@ -37,6 +37,8 @@ function AdminNavigation() {
       >
         Pedidos
       </Link>
+      <Link className={activeSection === 'analytics' ? 'is-active' : ''}
+        aria-current={activeSection === 'analytics' ? 'page' : undefined} to="/admin/analytics">Métricas</Link>
       <button type="button" disabled={auth.isMutating} onClick={handleSignOut}>
         {auth.mutationOperation === 'sign_out' ? 'Saindo...' : 'Sair'}
       </button>

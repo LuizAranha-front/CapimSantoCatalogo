@@ -1,6 +1,6 @@
 # BETA-ANALYTICS-1 — Anonymous visit foundation
 
-Este documento reúne a fundação de visitas (fase 1, concluída) e de checkout (fase 2, concluída; smoke browser PASS registrado no [relatório](BETA_ANALYTICS_2_REPORT.md)). Agregações administrativas e `/admin/analytics` pertencem à fase 3. Beta público continua bloqueado; Supabase permanece ACTIVE LEGACY. Nenhuma mutação Cloud, Supabase, DNS ou PROD foi realizada.
+Este documento reúne a fundação de visitas (fase 1, concluída) e de checkout (fase 2, concluída; smoke browser PASS registrado no [relatório](BETA_ANALYTICS_2_REPORT.md)). Agregações administrativas e `/admin/analytics` foram implementadas na fase 3; uso real posterior permanece obrigatório na fase 4. Beta público continua bloqueado; Supabase permanece ACTIVE LEGACY. Nenhuma mutação Cloud, Supabase, DNS ou PROD foi realizada.
 
 ## Contratos e fluxo
 
@@ -92,3 +92,23 @@ Start continua sujeito a metric pollution; nenhum CAPTCHA/IP/fingerprint ou quot
 `npm run test:analytics`, `npm test --prefix backend/api` e `node --test --test-concurrency=1 test/integration/*.test.js` dentro de backend/api (DATABASE_URL runtime e TEST_DATABASE_URL owner de ambiente descartável). Sequencial evita colisão entre cleanups de audit das fixtures legadas.
 
 Após bootstrap local, `localdb.ps1 analytics-test` ou `localdb.sh analytics-test` executa 008, com rollback. SQL 009 e 010 são exclusivamente fixtures/smoke/restore em banco descartável vazio: 009 deixa 100 visitas sintéticas/20 visitantes; após dump completo e restore em novo banco, 010 prova dados, horários, grants e replay. Nunca executar 009 em banco operacional. O check de restore geral 002 também verifica a existência e os privilégios do novo objeto.
+
+## BETA-ANALYTICS-3 — agregados administrativos implementados
+
+Fluxo: função PostgreSQL aggregate-only → serviço Fastify autenticado → repository HTTP → controller de estado → /admin/analytics dentro do AdminRouteGuard. Navegação e retorno após login seguem os padrões existentes. Supabase/default apresenta indisponibilidade sem chamada HTTP oculta, sem nova tabela/RPC legacy.
+
+GET /api/admin/analytics não aceita seleção arbitrária de período nem clock do cliente. A sessão opaca existente fornece actorId; api.admin_analytics_summary(uuid) revalida administrador ativo. A função SECURITY DEFINER pertence a catalog_owner, usa search_path vazio e EXECUTE somente para catalog_runtime_api. O helper private.admin_analytics_snapshot(timestamptz) é inacessível ao runtime/public/catalog_test. CRUD privado continua negado. O GET usa as mesmas convenções de leitura admin; CSRF/Origin continuam exigidos nas escritas existentes. Respostas preservam no-store e demais headers administrativos.
+
+Contrato: { timezone, generatedAt, periods: { today, last7Days, last30Days } }. Cada período contém from/to, traffic { visits, uniqueVisitors } e checkout { started, inProgress, abandoned, completed, terminalConversionRate, terminalAbandonmentRate }. Só contagens/taxas e metadados da janela/consulta; nenhum identificador ou timestamp individual. API e frontend projetam os campos conhecidos e rejeitam contagens inválidas, totais inconsistentes, datas inválidas e taxas incompatíveis. Datas são instantes ISO com offset; não são datas locais do browser.
+
+Fuso civil canônico: **America/Fortaleza**. A consulta captura **statement_timestamp()** uma vez. Hoje começa à meia-noite local; last7Days começa à meia-noite de seis datas anteriores; last30Days começa à meia-noite de 29 datas anteriores. Todas terminam no instante da consulta: intervalo **[from, generatedAt)**. São janelas de calendário incluindo hoje parcial, não últimas 168/720 horas e não sete/trinta dias completos anteriores. O timezone da conexão/browser não escolhe fronteiras. Eventos futuros ou exatamente no limite superior não entram. Os períodos sobrepõem-se; não somar suas contagens.
+
+Visitas = número de registros de visita iniciados na janela; uniqueVisitors = distinct visitor_hash nessa janela (não soma de visitantes diários). É aproximação de navegadores/perfis com IDs aleatórios, sem IP/User-Agent/fingerprint. Limpar storage, perfis e compartilhamento de navegador afetam essa aproximação. A página não cria visitas ou novas tentativas.
+
+Checkout usa coorte pelo started_at e private.analytics_checkout_state existente: completed_at presente sempre prevalece; sem conclusão, idade >=24h = abandoned e <24h = in_progress. Conclusão tardia altera a coorte original, mesmo se concluída fora da janela de início. Conversão terminal = completed / (completed + abandoned); abandono terminal = abandoned / (completed + abandoned). In-progress excluído; denominador zero = null, exibido como “Sem base”. Taxas trafegam como frações [0,1] e a UI formata percentuais. Nenhuma métrica alternativa substitui essas taxas.
+
+A UI compara Hoje/7 dias/30 dias lado a lado (empilhados em tela pequena), com atualização manual e estados loading/empty/error/unavailable. Zero dados não substitui falha. Refresh limpa o snapshot anterior; geração de requisição descarta respostas obsoletas após desmontagem ou nova carga. Sessão recusada oferece novo login. Checkout concluído/pedido enviado significa aceitação comercial pelo servidor, não pagamento, entrega, mensagem WhatsApp confirmada ou status completed de orders.
+
+Consultas usam os índices existentes em started_at, com três janelas fixas e resposta de tamanho fixo; o trabalho SQL cresce com a atividade dos últimos 30 dias. Não há cache, polling, tabela de agregados, novo índice, ORM, scheduler ou alteração dos caminhos públicos/comerciais. Leituras continuam disponíveis com coleta desabilitada para inspecionar histórico. Falha de agregação retorna erro seguro e não modifica pedidos.
+
+Retenção raw, legal/consent/DNT, metric pollution/abuse, dimensionamento com volume real e rodada posterior de uso real permanecem gates antes do público. Esta implementação não libera Beta ou feature freeze. PRE-PROD-5.7 pausado; Supabase ACTIVE LEGACY. Evidências e limites em [BETA_ANALYTICS_3_REPORT.md](BETA_ANALYTICS_3_REPORT.md).

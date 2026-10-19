@@ -9,6 +9,7 @@ import { createTurnstileVerifier } from './turnstileVerifier.js'
 import { createPublicOrderService } from './publicOrderService.js'
 import { createAdminOrderService } from './adminOrderService.js'
 import { createAnalyticsService } from './analyticsService.js'
+import { createAdminAnalyticsService, adminAnalyticsSchema } from './adminAnalyticsService.js'
 
 export async function buildApp(options) {
   const config = options.config
@@ -18,6 +19,7 @@ export async function buildApp(options) {
   const adminCatalogService = options.adminCatalogService ?? createAdminCatalogService(database)
   const turnstileVerifier = options.turnstileVerifier ?? createTurnstileVerifier(config)
   const adminOrderService = options.adminOrderService ?? createAdminOrderService(database)
+  const adminAnalyticsService = createAdminAnalyticsService(database)
   const app = Fastify({
     logger: options.logger ?? {
       level: config.nodeEnv === 'production' ? 'info' : 'debug',
@@ -129,6 +131,10 @@ export async function buildApp(options) {
 
   const positiveInteger = { type: 'integer', minimum: 1 }
   const adminWrite = async (request) => authService.authorize(request, { write: true })
+  app.get('/api/admin/analytics', { schema: { response: { 200: adminAnalyticsSchema } } }, async (request) => {
+    const { actorId } = await authService.authorize(request)
+    return adminAnalyticsService.read(actorId)
+  })
   app.get('/api/admin/catalog', async (request) => {
     const { actorId } = await authService.authorize(request)
     return adminCatalogService.read(actorId)

@@ -52,6 +52,7 @@ switch ($args[0]) {
     Wait-Postgres
     Invoke-Compose @('exec','-T','postgres','sh','-c','psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/tests/008_analytics_visits.sql')
     Invoke-Compose @('exec','-T','postgres','sh','-c','psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/tests/011_checkout_analytics.sql')
+    Invoke-Compose @('exec','-T','postgres','sh','-c','psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /workspace/db/tests/013_admin_analytics.sql')
   }
   'dump-restore' {
     Wait-Postgres

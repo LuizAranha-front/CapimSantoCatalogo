@@ -1,3 +1,4 @@
+import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage.jsx'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import './App.css'
@@ -322,6 +323,7 @@ function App() {
             <Route path="/carrinho" element={<CartPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route element={<AdminRouteGuard />}>
+              <Route path="/admin/analytics" element={<AdminAnalyticsPage />} />
               <Route path="/admin/products" element={<ProductListPage />} />
               <Route path="/admin/products/new" element={<CloudProductCreatePage />} />
               <Route path="/admin/products/:id" element={<CloudProductEditPage />} />

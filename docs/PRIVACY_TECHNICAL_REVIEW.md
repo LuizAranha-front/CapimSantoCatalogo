@@ -2,6 +2,12 @@
 
 ## BETA-ANALYTICS-1 addition
 
+### BETA-ANALYTICS-3 aggregate-only admin read
+
+Authenticated `GET /api/admin/analytics` adds three fixed aggregate windows. Output contains counts/rates, business timezone, query time and window bounds only: no per-row timestamps, visitor/visit/attempt hashes, PII, cart/product contents or commercial order association. Private tables retain CRUD denial. The runtime may execute the actor-checked aggregate SQL function; it cannot execute the private helper that accepts a clock. The HTTP actor comes from the existing opaque admin session, never from a supplied query/body ID. Responses use no-store and existing admin headers. Logs contain only normal route/status/error metadata, not aggregate payload or identifiers. The frontend holds only the current in-memory snapshot and clears it on refresh failure; no analytics result persistence is introduced.
+
+Approximate unique browsers remain distinct random visitor hashes, not people or fingerprinted devices. Small aggregate counts can still reveal activity to an authorized administrator; this is not a legal anonymization claim. Retention, legal/consent/DNT and abuse/pollution decisions remain open before public Beta. No new Supabase surface or credentials were introduced.
+
 ### BETA-ANALYTICS-2 checkout addition
 
 Checkout adds a crypto-random attempt UUID and local rotation time only in sessionStorage (`capimSantoCheckoutAnalytics`). PostgreSQL stores attempt/visitor/visit HMAC digests and server timestamps; no order linkage, PII, cart, product IDs or money. Completion has no public endpoint and is attempted only after server-confirmed new order success. Commercial replays are analytics no-ops to avoid double conversion with changed metadata without storing an order link; failed first completion can undercount.

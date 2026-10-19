@@ -17,6 +17,9 @@ select (select count(*)=1 from private.orders where idempotency_key='92000000-00
        to_regclass('private.analytics_checkout_attempts') is not null and
        to_regprocedure('api.start_analytics_checkout(bytea,bytea,bytea)') is not null and
        to_regprocedure('api.complete_analytics_checkout(bytea)') is not null and
+       to_regprocedure('api.admin_analytics_summary(uuid)') is not null and
+       has_function_privilege('catalog_runtime_api','api.admin_analytics_summary(uuid)','EXECUTE') and
+       not has_function_privilege('catalog_runtime_api','private.admin_analytics_snapshot(timestamptz)','EXECUTE') and
        to_regprocedure('api.record_analytics_visit(bytea,bytea)') is not null and
        has_function_privilege('catalog_runtime_api','api.record_analytics_visit(bytea,bytea)','EXECUTE') and
        not has_table_privilege('catalog_runtime_api','private.analytics_visits','SELECT,INSERT,UPDATE,DELETE') as restore_ok \gset

@@ -15,3 +15,4 @@
 \ir migrations/140_preprod1_login_security.sql
 \ir migrations/150_anonymous_visit_analytics.sql
 \ir migrations/160_checkout_analytics.sql
+\ir migrations/170_admin_analytics.sql

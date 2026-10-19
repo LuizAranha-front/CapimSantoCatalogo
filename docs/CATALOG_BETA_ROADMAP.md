@@ -300,7 +300,7 @@ Autorização BETA-ANALYTICS-1 adiciona analytics ao escopo do Beta. **PRE-PROD-
 
 - [x] **BETA-ANALYTICS-1 — anonymous visit foundation — PASS IMPLEMENTATION após FIX1**: implementação e regressões locais aprovadas; audits frontend/backend com zero vulnerabilidades. Contratos em [BETA_ANALYTICS_DESIGN.md](BETA_ANALYTICS_DESIGN.md); evidências em [BETA_ANALYTICS_1_REPORT.md](BETA_ANALYTICS_1_REPORT.md). Uso real posterior continua obrigatório na fase 4 antes do feature freeze.
 - [x] **BETA-ANALYTICS-2 — checkout funnel — COMPLETE / PASS IMPLEMENTATION**: smoke real informado pelo usuário e regressões revalidadas em 2026-10-19. Início anônimo, conclusão server-side best-effort e abandono derivado em 24h. [Relatório](BETA_ANALYTICS_2_REPORT.md).
-- [ ] **BETA-ANALYTICS-3 — admin analytics UI**: visitas/visitantes aproximados, Hoje/7 dias/30 dias e métricas de checkout; boundaries America/Fortaleza. Não iniciado.
+- [x] **BETA-ANALYTICS-3 — admin analytics UI — PASS IMPLEMENTATION**: agregados privados por sessão admin, Hoje/7 dias/30 dias em America/Fortaleza, funil e taxas terminais; regressão automatizada aprovada. Validação visual/uso real posterior pendente na fase 4. [Relatório](BETA_ANALYTICS_3_REPORT.md).
 - [ ] **BETA-ANALYTICS-4 — regression/real-use validation**: privacidade/retention, pollution/abuse, regressões e rodada posterior de uso real. Não iniciado.
 
 Uma feature nova do Beta exige rodada subsequente de uso/regressão antes de integrar o feature freeze v1.0.0. Legal/consent/DNT e retenção raw permanecem decisões anteriores ao Beta; não há autorização Cloud, DNS, PROD, deploy ou migração de dados reais nesta trilha local.
@@ -1690,3 +1690,13 @@ Resultado: **COMPLETE / PASS IMPLEMENTATION**, substituindo o gap de browser de 
 Revalidação: frontend **444/444** (analytics **20/20**), API unit **49/49**, integrações **8/8**, **8 suítes SQL PASS** (visitas 13 assertivas; checkout 17) em banco descartável separado. Build/lint/validate:catalog aprovados; audits frontend/backend **0 vulnerabilidades**. Build mantém dois avisos conhecidos de imports dinâmicos.
 
 Sem PII/conteúdo do carrinho em analytics; checkoutAttemptId permanece metadata analytics-only, fora de pedidos/idempotência/preço/inventory canônicos. Fail-soft e autoridade do sucesso comercial preservados. completed sobrepõe abandono; >=24h sem conclusão = abandoned; <24h = in_progress. Subcontagem best-effort continua possível. Fases 3/4 não iniciadas; uso real posterior da fase 4 e gates retenção/legal/abuse mantidos. PRE-PROD-5.7 pausado, Supabase ACTIVE LEGACY, Beta público bloqueado. Sem commit/push ou mutação Cloud/Supabase/DNS/PROD.
+
+### 2026-10-19 — BETA-ANALYTICS-3 admin aggregates + dashboard
+
+Resultado: **PASS IMPLEMENTATION**. Migration 170 fornece agregados de visitas/dispositivos aproximados e funil, somente para administrador autenticado, em GET /api/admin/analytics e /admin/analytics. Privacidade aggregate-only: sem linhas/hashes/PII/carrinho/produtos, CRUD privado negado. Driver Supabase permanece sem analytics.
+
+Janelas de calendário em America/Fortaleza: hoje desde meia-noite; 7/30 dias incluindo hoje e 6/29 dias anteriores, até o instante server-side da consulta, limites [início, consulta). Coorte por started_at. Completed prevalece; incompleto >=24h abandoned, <24h in_progress. Conversão = completed/(completed+abandoned), abandono = abandoned/(completed+abandoned); sem base = null, in_progress excluído. Pedido enviado é aceitação pelo servidor, não conclusão do lifecycle comercial.
+
+Validação: frontend **454/454**, API unit **54/54**, integração **9/9**, **9 suítes SQL PASS** (nova 013: 26 assertivas e 2 negativas de actor), build/lint/catalog aprovados; audits frontend/backend **0 vulnerabilidades**. Build mantém dois avisos conhecidos de imports dinâmicos. Smoke visual em browser não executado nesta sessão; evidência automatizada não é apresentada como uso real. [Relatório completo](BETA_ANALYTICS_3_REPORT.md).
+
+BETA-ANALYTICS-4 não iniciado; uso real posterior e decisões retenção/legal/abuse continuam obrigatórios. PRE-PROD-5.7 pausado, Supabase ACTIVE LEGACY, Beta público bloqueado. Sem commit/push ou mutação Cloud/Supabase/DNS/PROD; migration aplicada somente em banco descartável de teste.
