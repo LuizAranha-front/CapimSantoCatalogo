@@ -296,12 +296,12 @@ Runtime smoke: PASS
 
 ## Trilha obrigatória BETA ANALYTICS
 
-Autorização BETA-ANALYTICS-1 adiciona analytics ao escopo do Beta. **PRE-PROD-5.7 = paused pending analytics track**; retomar somente após BETA-ANALYTICS-4. Beta público continua bloqueado; Supabase ACTIVE LEGACY preservado, sem infraestrutura PROD provisionada.
+Autorização BETA-ANALYTICS-1 adiciona analytics ao escopo do Beta. **Analytics track = COMPLETE; PRE-PROD-5.7 = paused pending checkpoint**. Fechamento da trilha não inicia PRE-PROD-5.7. Beta público continua bloqueado; Supabase ACTIVE LEGACY preservado, sem infraestrutura PROD provisionada.
 
 - [x] **BETA-ANALYTICS-1 — anonymous visit foundation — PASS IMPLEMENTATION após FIX1**: implementação e regressões locais aprovadas; audits frontend/backend com zero vulnerabilidades. Contratos em [BETA_ANALYTICS_DESIGN.md](BETA_ANALYTICS_DESIGN.md); evidências em [BETA_ANALYTICS_1_REPORT.md](BETA_ANALYTICS_1_REPORT.md). Uso real posterior continua obrigatório na fase 4 antes do feature freeze.
 - [x] **BETA-ANALYTICS-2 — checkout funnel — COMPLETE / PASS IMPLEMENTATION**: smoke real informado pelo usuário e regressões revalidadas em 2026-10-19. Início anônimo, conclusão server-side best-effort e abandono derivado em 24h. [Relatório](BETA_ANALYTICS_2_REPORT.md).
 - [x] **BETA-ANALYTICS-3 — admin analytics UI — PASS IMPLEMENTATION**: agregados privados por sessão admin, Hoje/7 dias/30 dias em America/Fortaleza, funil e taxas terminais; regressão automatizada aprovada. Validação visual/uso real posterior pendente na fase 4. [Relatório](BETA_ANALYTICS_3_REPORT.md).
-- [ ] **BETA-ANALYTICS-4 — regression/real-use validation**: privacidade/retention, pollution/abuse, regressões e rodada posterior de uso real. Não iniciado.
+- [x] **BETA-ANALYTICS-4 — regression/real-use validation — COMPLETE / PASS (2026-10-25)**: smoke real e sanity pós-upgrade Vite 8.2.4 confirmados pelo usuário, incluindo catálogo/checkout/dashboard autenticado, GET 200/no-store e Ctrl+F5. FIX1 PASS, audits frontend/backend zerados e regressão PASS. Analytics track COMPLETE; PRE-PROD-5.7 permanece pausado aguardando checkpoint. Retenção/legal/abuse continuam gates antes do público. [Relatório](BETA_ANALYTICS_4_REPORT.md).
 
 Uma feature nova do Beta exige rodada subsequente de uso/regressão antes de integrar o feature freeze v1.0.0. Legal/consent/DNT e retenção raw permanecem decisões anteriores ao Beta; não há autorização Cloud, DNS, PROD, deploy ou migração de dados reais nesta trilha local.
 
@@ -1700,3 +1700,39 @@ Janelas de calendário em America/Fortaleza: hoje desde meia-noite; 7/30 dias in
 Validação: frontend **454/454**, API unit **54/54**, integração **9/9**, **9 suítes SQL PASS** (nova 013: 26 assertivas e 2 negativas de actor), build/lint/catalog aprovados; audits frontend/backend **0 vulnerabilidades**. Build mantém dois avisos conhecidos de imports dinâmicos. Smoke visual em browser não executado nesta sessão; evidência automatizada não é apresentada como uso real. [Relatório completo](BETA_ANALYTICS_3_REPORT.md).
 
 BETA-ANALYTICS-4 não iniciado; uso real posterior e decisões retenção/legal/abuse continuam obrigatórios. PRE-PROD-5.7 pausado, Supabase ACTIVE LEGACY, Beta público bloqueado. Sem commit/push ou mutação Cloud/Supabase/DNS/PROD; migration aplicada somente em banco descartável de teste.
+
+### 2026-10-21 — BETA-ANALYTICS-4 validação operacional em andamento
+
+Conclusão atual: **FAIL — fechamento pendente**, sem invalidar os checkpoints funcionais anteriores. Migration 170 inteiramente ausente no persistente foi aplicada isoladamente em capim_santo_local, Docker 127.0.0.1:55432. Funções/owner/search_path/grants conferidos; CRUD privado e EXECUTE do helper continuam negados ao runtime. Suítes analytics rollback-only 008/011/013 passaram no persistente, incluindo exatamente 24h e conclusão tardia.
+
+Runtime Fastify PID 54268, iniciado em 15/10 antes do dashboard, ainda retorna 404 ROUTE_NOT_FOUND em /api/admin/analytics. Conexão efetiva ao banco 55432 confirmada. Catálogo e health retornam 200; sessão administrativa retorna 200/no-store. Solicitado reinício preservando configuração/secrets; smoke autenticado, geração de novos eventos e comparação de contadores no browser ainda não registrados. Não confundir testes automatizados com evidência visual ou presumir defeito no produto por processo desatualizado.
+
+Regressão em banco descartável separado: frontend **454/454**, API unit **54/54**, integração **9/9**, **9 suítes SQL PASS**, build/lint/catalog aprovados. Build mantém dois avisos conhecidos. Audit backend **0 vulnerabilidades**; audit frontend **1 vulnerabilidade alta no Vite 8.2.1**, reprovando o gate de dependências. Sem atualização de dependências/audit fix; remediação pendente de escopo explícito BETA-ANALYTICS-4-FIX1. Detalhes e limites em [BETA_ANALYTICS_4_REPORT.md](BETA_ANALYTICS_4_REPORT.md).
+
+Somente relatório da fase 4 e roadmap alterados; PDF preservado. Sem commit/push ou mutação Cloud/Supabase/DNS/PROD. PRE-PROD-5.7 continua pausado, Supabase ACTIVE LEGACY, Beta público bloqueado. Retenção raw/legal/consent/DNT/abuse e uso real continuam pendentes.
+
+#### BETA-ANALYTICS-4 — retomada após reinício do Fastify
+
+Operador confirmou reinício preservando configuração/secrets. Checagem HTTP posterior: /health e /ready **200**; /api/admin/analytics anônimo **401 AUTH_REQUIRED**, com no-store/nosniff. Resolvido o 404 por processo antigo, sem mudança de código. Página aberta para smoke manual; acesso autenticado visual e geração/comparação de eventos continuam pendentes. Audit frontend alto ainda não remediado; conclusão da fase permanece FAIL/fechamento pendente. PRE-PROD-5.7 pausado; Supabase ACTIVE LEGACY; sem commit/push.
+
+#### BETA-ANALYTICS-4 — evidência manual incremental
+
+Usuário confirmou sucesso do checkout e enviou capturas do dashboard: baseline zerado/Sem base; nova visita e tentativa em andamento com F5 preservado conforme confirmação; segundo checkout concluído; três períodos exibidos. Hoje: 2 visitas/2 dispositivos, 2 iniciados/1 em andamento/0 abandonados/1 concluído, taxas 100%/0%. Em 7 e 30 dias: 7 visitas/2 dispositivos, 4 iniciados/1 em andamento/2 abandonados/1 concluído, taxas 33,3%/66,7%. Evidência visual compatível com denominadores terminais; detalhes de proveniência e cenários ainda pendentes no relatório. Isso não encerra a fase: audit frontend alto e validações manuais restantes continuam pendentes.
+
+#### BETA-ANALYTICS-4 — complemento de smoke manual
+
+Usuário confirmou proteção sem sessão, logout entre abas removendo métricas/retornando ao login, resposta autenticada 200/no-store somente com agregados, e bloqueio isolado do endpoint administrativo com erro recuperável, pedido funcionando e recuperação das métricas após desbloqueio. Captura da seção Como interpretar validou os conceitos do funil. Evidências registradas como observação fornecida pelo usuário, sem alegar expiração natural por timeout. Audit frontend com vulnerabilidade alta permanece impeditivo; fase não encerrada e PRE-PROD-5.7 pausado.
+
+#### BETA-ANALYTICS-4 — fuso/janelas confirmados visualmente
+
+Captura do cabeçalho confirma America/Fortaleza, hoje + 6/29 dias anteriores até a consulta no servidor, e natureza aproximada dos dispositivos. Smoke manual e conferências visuais registrados como PASS, sem alegar teste de expiração natural por timeout. Limites exatos e conclusão tardia cobertos por SQL. O audit frontend alto permanece reprovado: BETA-ANALYTICS-4 segue FAIL/fechamento pendente, PRE-PROD-5.7 pausado, Supabase ACTIVE LEGACY; sem commit/push.
+
+#### BETA-ANALYTICS-4-FIX1 — patch Vite e regressão
+
+Vite 8.2.1 → 8.2.4 (patch mínimo publicado fora das faixas do audit), com resolução da cadeia Rolldown e sem upgrade de famílias não relacionadas. Frontend 454/454, API unit 54/54, integração 9/9, SQL 9/9 suítes PASS; build/lint/catalog PASS; audits frontend/backend 0 vulnerabilidades. Código e configuração preservados. Smoke real anterior permanece PASS; sanity de catálogo/checkout/dashboard autenticado após reinício do frontend ainda aguarda confirmação. Fase 4 BLOCKED até essa evidência. PRE-PROD-5.7 pausado, Supabase ACTIVE LEGACY, sem commit/push. Detalhes e limites no [relatório](BETA_ANALYTICS_4_REPORT.md).
+
+#### 2026-10-25 — BETA-ANALYTICS-4 fechamento final
+
+Usuário confirmou sanity pós-upgrade com Vite 8.2.4 ativo: catálogo, checkout e /admin/analytics autenticado carregam; GET /api/admin/analytics 200 e Cache-Control: no-store; Ctrl+F5 sem regressão bloqueante visível. Smoke real anterior permanece válido e preservado. Evidência resolve a pendência registrada em 2026-10-21. Regressão já aprovada: frontend 454/454, API unit 54/54, integração 9/9, SQL 9/9 suítes, build/lint/catalog PASS; audits frontend/backend 0 vulnerabilidades.
+
+**BETA-ANALYTICS-4-FIX1 = PASS; BETA-ANALYTICS-4 = PASS; Analytics track = COMPLETE.** Fechamento documental, sem alteração adicional de código/dependências. Sem commit/push; **PRE-PROD-5.7 permanece pausado aguardando checkpoint**; Supabase **ACTIVE LEGACY**. Beta público continua sujeito aos gates restantes. [Evidências completas](BETA_ANALYTICS_4_REPORT.md).
