@@ -13,13 +13,6 @@ import { createAdminAnalyticsService, adminAnalyticsSchema } from './adminAnalyt
 
 export async function buildApp(options) {
   const config = options.config
-  const database = options.database ?? createDatabase(config)
-  const catalogRepository = options.catalogRepository ?? createCatalogRepository(database)
-  const authService = options.authService ?? createAuthService({ database, config })
-  const adminCatalogService = options.adminCatalogService ?? createAdminCatalogService(database)
-  const turnstileVerifier = options.turnstileVerifier ?? createTurnstileVerifier(config)
-  const adminOrderService = options.adminOrderService ?? createAdminOrderService(database)
-  const adminAnalyticsService = createAdminAnalyticsService(database)
   const app = Fastify({
     logger: options.logger ?? {
       level: config.nodeEnv === 'production' ? 'info' : 'debug',
@@ -31,6 +24,13 @@ export async function buildApp(options) {
     keepAliveTimeout: 5_000,
     logController: new LogController({ disableRequestLogging: true }),
   })
+  const database = options.database ?? createDatabase(config, { logger: app.log })
+  const catalogRepository = options.catalogRepository ?? createCatalogRepository(database)
+  const authService = options.authService ?? createAuthService({ database, config })
+  const adminCatalogService = options.adminCatalogService ?? createAdminCatalogService(database)
+  const turnstileVerifier = options.turnstileVerifier ?? createTurnstileVerifier(config)
+  const adminOrderService = options.adminOrderService ?? createAdminOrderService(database)
+  const adminAnalyticsService = createAdminAnalyticsService(database)
   const analyticsService = createAnalyticsService({ database, config })
   const publicOrderService = options.publicOrderService ?? createPublicOrderService({ database, config, turnstileVerifier,
     analyticsService, logAnalytics: (event) => app.log.info({ event }, event) })

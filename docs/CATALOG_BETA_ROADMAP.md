@@ -296,7 +296,7 @@ Runtime smoke: PASS
 
 ## Trilha obrigatória BETA ANALYTICS
 
-Autorização BETA-ANALYTICS-1 adiciona analytics ao escopo do Beta. **Analytics track = COMPLETE; PRE-PROD-5.7 = paused pending checkpoint**. Fechamento da trilha não inicia PRE-PROD-5.7. Beta público continua bloqueado; Supabase ACTIVE LEGACY preservado, sem infraestrutura PROD provisionada.
+Autorização BETA-ANALYTICS-1 adiciona analytics ao escopo do Beta. **Analytics track = COMPLETE; checkpoint 0b40027 registrado. PRE-PROD-5.7 = PASS (2026-10-26)**, com dois ciclos operacionais aprovados e remediação backend validada. Beta público continua bloqueado; Supabase ACTIVE LEGACY preservado, sem infraestrutura PROD provisionada.
 
 - [x] **BETA-ANALYTICS-1 — anonymous visit foundation — PASS IMPLEMENTATION após FIX1**: implementação e regressões locais aprovadas; audits frontend/backend com zero vulnerabilidades. Contratos em [BETA_ANALYTICS_DESIGN.md](BETA_ANALYTICS_DESIGN.md); evidências em [BETA_ANALYTICS_1_REPORT.md](BETA_ANALYTICS_1_REPORT.md). Uso real posterior continua obrigatório na fase 4 antes do feature freeze.
 - [x] **BETA-ANALYTICS-2 — checkout funnel — COMPLETE / PASS IMPLEMENTATION**: smoke real informado pelo usuário e regressões revalidadas em 2026-10-19. Início anônimo, conclusão server-side best-effort e abandono derivado em 24h. [Relatório](BETA_ANALYTICS_2_REPORT.md).
@@ -1736,3 +1736,19 @@ Vite 8.2.1 → 8.2.4 (patch mínimo publicado fora das faixas do audit), com res
 Usuário confirmou sanity pós-upgrade com Vite 8.2.4 ativo: catálogo, checkout e /admin/analytics autenticado carregam; GET /api/admin/analytics 200 e Cache-Control: no-store; Ctrl+F5 sem regressão bloqueante visível. Smoke real anterior permanece válido e preservado. Evidência resolve a pendência registrada em 2026-10-21. Regressão já aprovada: frontend 454/454, API unit 54/54, integração 9/9, SQL 9/9 suítes, build/lint/catalog PASS; audits frontend/backend 0 vulnerabilidades.
 
 **BETA-ANALYTICS-4-FIX1 = PASS; BETA-ANALYTICS-4 = PASS; Analytics track = COMPLETE.** Fechamento documental, sem alteração adicional de código/dependências. Sem commit/push; **PRE-PROD-5.7 permanece pausado aguardando checkpoint**; Supabase **ACTIVE LEGACY**. Beta público continua sujeito aos gates restantes. [Evidências completas](BETA_ANALYTICS_4_REPORT.md).
+
+## 2026-10-25 — PRE-PROD-5.7 resiliência a reinício PostgreSQL
+
+Autorização posterior ao checkpoint analytics 0b40027 permite retomar esta fase local. Causa identificada: pg-pool emite error após remover cliente ocioso desconectado; ausência de listener no wrapper podia encerrar Node. Correção localizada registra evento fixo sanitizado pelo logger Fastify; sem handlers globais, retries ou mudança de contratos comerciais/schema/grants.
+
+Regressão: frontend 454/454, API unit 57/57, integração 9/9, SQL 9/9 suítes, build/lint/catalog PASS. Audit frontend 0; backend atual 1 LOW + 1 MODERATE (Fastify/fast-uri), sem alteração de dependências. **PRE-PROD-5.7 = FAIL no fechamento / validação operacional pendente**: roteiro de dois ciclos reais pronto, aguardando terminal com secrets existentes; não apresentar doubles como prova de restart. [Relatório e procedimento](POSTGRES_RESTART_RESILIENCE.md).
+
+Analytics COMPLETE preservado. Supabase ACTIVE LEGACY; nenhum provisioning Cloud, commit ou push. Não declarar PRE-PROD completo; demais gates e Beta público continuam bloqueados.
+
+## 2026-10-26 — PRE-PROD-5.7 fechamento / PASS
+
+Evidência operacional fornecida pelo usuário: mesmo Fastify PID 21236 em dois ciclos PostgreSQL up/down/up; /health 200→200→200, /ready e /api/catalog 200→503→200, DATABASE_UNAVAILABLE durante outage. Dois erros de background tratados sem crash; recuperação sem restart API; pool encerrado por app.close. Configuração original preservada, nenhum HMAC alterado.
+
+Remediação mínima posterior: Fastify 5.12.5→5.12.6, fast-uri 3.1.8→3.1.9 e 4.1.5→4.2.3; nenhuma dependência não relacionada atualizada. Backend audit 0 vulnerabilidades; regressões pós-patch API unit 57/57, integração 9/9, SQL 9/9 suítes, build/lint/diff-check PASS. Resultados anteriores frontend 454/454 e catálogo/audit frontend PASS preservados. Ciclos reais não foram repetidos após o patch; proveniência e limites no [relatório](POSTGRES_RESTART_RESILIENCE.md).
+
+**PRE-PROD-5.7 = PASS**, sem declarar PRE-PROD completo. Analytics COMPLETE preservado; demais gates e autorização Cloud independentes. Sem commit/push; Supabase ACTIVE LEGACY.

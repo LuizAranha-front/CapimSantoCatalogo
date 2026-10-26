@@ -13,6 +13,12 @@ export function createDatabase(config, options = {}) {
     allowExitOnIdle: false,
   })
 
+  // pg-pool has already removed the broken idle client before emitting this.
+  // Request-time failures still reject query(); do not retry or log raw errors.
+  pool.on('error', () => {
+    options.logger?.warn({ event: 'database_pool_connection_error' }, 'database_pool_connection_error')
+  })
+
   return {
     query(text, values = []) {
       return pool.query(text, values)
@@ -22,4 +28,3 @@ export function createDatabase(config, options = {}) {
     },
   }
 }
-
